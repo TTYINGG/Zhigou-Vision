@@ -1,0 +1,57 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/catalog/index",
+    "pages/cart/index",
+    "pages/orders/index",
+    "pages/order-detail/index",
+    "pages/payment/index",
+    "pages/member/index",
+    "pages/member-edit/index",
+    "pages/points-mall/index",
+    "pages/settings/index",
+    "pages/demo/index",
+    "pages/payment-success/index",
+    "pages/guide/index",
+    "pages/store-map/index",
+    "pages/merchant/index",
+    "pages/merchant-products/index",
+    "pages/knowledge/index",
+    "pages/rag-demo/index",
+    "pages/store-editor/index",
+    "pages/merchant-gifts/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "智购视界",
+    "navigationBarBackgroundColor": "#f5f8f8",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f2f6f6",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#667572",
+    "selectedColor": "#087f78",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "首页"
+      },
+      {
+        "pagePath": "pages/cart/index",
+        "text": "智能购物"
+      },
+      {
+        "pagePath": "pages/orders/index",
+        "text": "订单"
+      },
+      {
+        "pagePath": "pages/member/index",
+        "text": "我的"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

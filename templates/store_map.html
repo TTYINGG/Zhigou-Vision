@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>智购视界 · 立体超市地图</title>
+  <link rel="stylesheet" href="/static/store-map.css">
+  <script src="/assets/store-model.js" defer></script><script src="/static/store-map.js" defer></script>
+<script src="/static/session.js" defer></script></head>
+<body>
+  <main class="map-shell">
+    <nav><a class="brand" href="/guide">智购视界 <span>智能超市</span></a><a href="/map/edit" class="edit-map-link">进入商家编辑模式</a><a href="/guide">← 返回智能导购</a></nav>
+    <header><div><p class="eyebrow">STORE EXPLORER</p><h1>商品在哪里，一眼就找到。</h1><p>旋转查看超市，点选商品，高亮所在货架与层数。</p></div><span id="layout-label" class="demo-badge">正在加载地图</span></header>
+    <p id="map-error" role="alert"></p>
+    <div class="map-grid">
+      <section class="model-panel" aria-label="立体货架模型">
+        <div class="model-heading"><label>当前楼层 <select id="map-floor" aria-label="当前楼层"></select></label><span class="muted">拖动旋转 · 滚轮缩放</span></div>
+        <canvas id="store-model" aria-label="可旋转的超市货架模型，亦可使用下方按钮操作"></canvas>
+        <div class="controls"><button id="rotate-left" aria-label="向左旋转">↶</button><button id="rotate-right" aria-label="向右旋转">↷</button><button id="zoom-in" aria-label="放大">＋</button><button id="zoom-out" aria-label="缩小">−</button><button id="reset-view">重置视角</button></div>
+        <div id="legend" class="legend"></div>
+        <p class="model-note">层数从下往上计算。模型中的包装形状为示意，实际位置以商家录入为准。</p>
+      </section>
+      <aside class="location-panel">
+        <p class="eyebrow">FIND YOUR ITEMS</p><h2>找商品</h2>
+        <label for="product-search">搜索名称、区域或货架</label><input id="product-search" placeholder="例如：苹果、A-01" autocomplete="off">
+        <div id="selection" class="selection" aria-live="polite"><p>选择一件商品，在地图上查看位置。</p></div>
+        <p id="product-count" class="muted"></p><div id="map-products" class="product-list"></div>
+      </aside>
+    </div>
+    <section class="shelf-section"><h2>按货架查看</h2><div id="shelf-buttons" class="shelf-buttons"></div></section>
+  </main>
+</body>
+</html>

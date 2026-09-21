@@ -1,0 +1,166 @@
+<view class="page-shell member-page">
+  <view class="page-head">
+    <text class="page-title">我的</text>
+    <text class="muted">会员中心 · 记录消费、积分与专属权益</text>
+  </view>
+  <view wx:if="{{loggedIn}}" class="section" style="padding:24rpx"><text>当前身份：{{user.role_display || '用户'}}</text><button wx:if="{{user.role === 'merchant' || user.role === 'admin'}}" bindtap="openMerchant">商家工作台</button></view>
+
+  <view wx:if="{{!loggedIn}}" class="section login-section">
+    <view class="member-mark"><text>会员</text></view>
+    <text class="section-title login-title">{{authMode === 'login' ? '登录会员账号' : '注册会员账号'}}</text>
+    <text class="section-note">账号用于区分购物车、订单和积分，密码仅保存在服务器的加密摘要中。</text>
+
+    <block wx:if="{{authMode === 'login'}}">
+      <label class="field-label" for="member-identifier">账号名或手机号</label>
+      <input
+        id="member-identifier"
+        class="member-input"
+        value="{{identifier}}"
+        bindinput="updateIdentifier"
+        maxlength="40"
+        placeholder="请输入账号名或手机号"
+      ></input>
+      <label class="field-label" for="member-login-password">密码</label>
+      <input
+        id="member-login-password"
+        class="member-input"
+        value="{{password}}"
+        bindinput="updatePassword"
+        maxlength="72"
+        password="true"
+        placeholder="请输入密码"
+      ></input>
+      <button class="primary-button full-button" bindtap="login" loading="{{saving}}" disabled="{{saving}}">登录</button>
+      <button class="text-action auth-switch" data-mode="register" bindtap="switchAuthMode">没有账号？去注册</button>
+    </block>
+
+    <block wx:else>
+      <label class="field-label" for="member-username">账号名</label>
+      <input
+        id="member-username"
+        class="member-input"
+        value="{{registerUsername}}"
+        bindinput="updateRegisterUsername"
+        maxlength="32"
+        placeholder="3至32位字母、数字或下划线"
+      ></input>
+      <label class="field-label" for="member-nickname">昵称</label>
+      <input
+        id="member-nickname"
+        class="member-input"
+        value="{{nickname}}"
+        bindinput="updateNickname"
+        maxlength="40"
+        placeholder="请输入展示昵称"
+      ></input>
+      <label class="field-label" for="member-register-password">密码</label>
+      <input
+        id="member-register-password"
+        class="member-input"
+        value="{{password}}"
+        bindinput="updatePassword"
+        maxlength="72"
+        password="true"
+        placeholder="至少6位"
+      ></input>
+      <label class="field-label" for="member-confirm-password">确认密码</label>
+      <input
+        id="member-confirm-password"
+        class="member-input"
+        value="{{confirmPassword}}"
+        bindinput="updateConfirmPassword"
+        maxlength="72"
+        password="true"
+        placeholder="再次输入密码"
+      ></input>
+      <label class="field-label" for="member-phone">手机号（可选）</label>
+      <input
+        id="member-phone"
+        class="member-input"
+        value="{{phone}}"
+        bindinput="updatePhone"
+        maxlength="30"
+        type="number"
+        placeholder="绑定后可用手机号登录"
+      ></input>
+      <button class="primary-button full-button" bindtap="register" loading="{{saving}}" disabled="{{saving}}">注册并登录</button>
+      <button class="text-action auth-switch" data-mode="login" bindtap="switchAuthMode">已有账号？去登录</button>
+    </block>
+  </view>
+
+  <block wx:else>
+    <view class="section member-profile">
+      <view class="profile-topline">
+        <view class="avatar"><text>{{avatarText}}</text></view>
+        <view class="profile-copy">
+          <text class="profile-name">{{user.nickname}}</text>
+          <text class="profile-code">{{user.user_code}} · {{user.membership_level_display}}</text>
+        </view>
+        <text class="member-badge">{{user.membership_level_display}}</text>
+      </view>
+      <view class="points-panel">
+        <text class="points-label">当前积分</text>
+        <text class="points-value">{{user.points}}</text>
+        <text class="points-rule">{{pointsRule}}</text>
+      </view>
+      <view class="member-rights">
+        <view class="rights-heading"><text class="action-title">会员权益</text><text class="action-note">消费即享</text></view>
+        <view class="rights-grid">
+          <view class="right-item"><view class="right-mark points-right"><text>积</text></view><text>消费积分</text><text class="action-note">每笔消费都有回馈</text></view>
+          <view class="right-item"><view class="right-mark member-right"><text>专</text></view><text>会员专享</text><text class="action-note">账号数据独立保存</text></view>
+          <view class="right-item"><view class="right-mark mall-right"><text>兑</text></view><text>积分兑换</text><text class="action-note">精选礼品随时兑换</text></view>
+        </view>
+      </view>
+      <view class="points-activity">
+        <view class="points-activity-head">
+          <text class="action-title">积分动态</text>
+          <text class="action-note">消费获得，兑换使用</text>
+        </view>
+        <view wx:if="{{pointsLedger.length}}" class="points-activity-list">
+          <view wx:for="{{pointsLedger}}" wx:key="id" class="points-activity-row">
+            <view class="action-copy">
+              <text class="action-title">{{item.reason}}</text>
+              <text class="action-note">{{item.created_at}} · 余额 {{item.balance_after}} 分</text>
+            </view>
+            <text class="points-change {{item.direction === 'earned' ? 'is-earned' : 'is-spent'}}">{{item.change_display}} 分</text>
+          </view>
+        </view>
+        <text wx:else class="points-empty">完成首次消费后，这里会显示积分变化</text>
+      </view>
+      <view class="mall-entry" bindtap="openPointsMall">
+        <view class="mall-entry-icon"><text>礼</text></view>
+        <view class="action-copy">
+          <text class="action-title">积分商城</text>
+          <text class="action-note">用积分兑换精选礼品</text>
+        </view>
+        <text class="action-arrow">›</text>
+      </view>
+      <view class="profile-actions">
+        <button class="text-action danger-action" bindtap="logout">退出登录</button>
+      </view>
+    </view>
+
+    <view class="section member-actions-section">
+      <view class="member-actions">
+        <view class="member-action-row" bindtap="openProfileEditor">
+          <view class="action-icon profile-icon"><text>资</text></view>
+          <view class="action-copy">
+            <text class="action-title">修改个人信息</text>
+            <text class="action-note">昵称、手机号和登录密码</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </view>
+        <view class="member-action-row" bindtap="openSettings">
+          <view class="action-icon settings-icon"><text>设</text></view>
+          <view class="action-copy">
+            <text class="action-title">连接设置</text>
+            <text class="action-note">服务器地址与设备连接</text>
+          </view>
+          <text class="action-arrow">›</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <text wx:if="{{error}}" class="error-text member-error">{{error}}</text>
+</view>

@@ -1,0 +1,21 @@
+<view class="map-page">
+  <text class="eyebrow">智购视界 · 立体超市</text>
+  <text class="title">商品在哪里，一眼就找到。</text>
+  <text class="intro">拖动旋转 · 双指缩放 · 点击货架查看商品</text>
+  <text wx:if="{{isDemo}}" class="demo-badge">演示布局 · 非实际门店平面图</text>
+  <view class="model-panel">
+    <picker range="{{floors}}" range-key="name" value="{{floorIndex}}" bindchange="changeFloor"><view class="intro">当前楼层：{{floors[floorIndex].name}} · 点击切换</view></picker>
+    <canvas type="2d" id="store-model" class="model-canvas" bindtouchstart="touchStart" catchtouchmove="touchMove" bindtouchend="touchEnd" bindtouchcancel="touchCancel"></canvas>
+    <view class="controls"><button size="mini" bindtap="rotateLeft">↶</button><button size="mini" bindtap="rotateRight">↷</button><button size="mini" bindtap="zoomIn">＋</button><button size="mini" bindtap="zoomOut">−</button><button size="mini" bindtap="resetView">重置</button></view>
+    <text class="note">层数从下往上计算，包装形状为示意。</text>
+  </view>
+  <text wx:if="{{loading}}" class="intro">正在加载超市模型…</text>
+  <view wx:if="{{error}}" class="error"><text>{{error}}</text><button wx:if="{{!loading}}" size="mini" bindtap="loadMap">重新加载</button></view>
+  <view wx:if="{{selected}}" class="selection"><text class="selected-name">{{selected.name}}</text><text>{{selected.map_message}}</text><text class="price">{{selected.price_display}} / {{selected.unit || '销售单位待补充'}} · 库存 {{selected.stock_quantity}}</text></view>
+  <view wx:elif="{{selectedShelf}}" class="selection"><text class="selected-name">{{selectedShelf.zone}} · {{selectedShelf.name}}</text><text>共 {{selectedShelf.levels}} 层，点击下方商品查看具体层数。</text></view>
+  <view class="shelves"><button size="mini" bindtap="showAll">全部商品</button><button wx:for="{{visibleShelves}}" wx:key="id" size="mini" data-id="{{item.id}}" bindtap="chooseShelf">{{item.name}}</button></view>
+  <input class="search" placeholder="搜索商品、区域或货架" value="{{query}}" bindinput="updateQuery"></input>
+  <text class="intro">{{visibleProducts.length}} 件商品</text>
+  <view wx:for="{{visibleProducts}}" wx:key="id" class="product {{selected.id === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="chooseProduct"><view><text class="product-name">{{item.name}}</text><text class="note">{{item.map_shelf_id ? item.location_display : '尚未关联地图位置'}}</text></view><text class="price">{{item.price_display}}</text></view>
+  <text wx:if="{{!loading && !visibleProducts.length}}" class="intro">没有匹配商品，请尝试其他名称或货架。</text>
+</view>

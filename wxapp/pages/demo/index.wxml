@@ -1,0 +1,102 @@
+<view class="page-shell demo-page">
+  <view class="demo-head">
+    <view>
+      <text class="page-title">演示与调试</text>
+      <text class="page-subtitle">构造一次视觉识别快照，验证购物车业务流程</text>
+    </view>
+    <view class="mode-badge">DEMO</view>
+  </view>
+
+  <view class="notice-band">
+    <text class="notice-title">完整演示流程</text>
+    <text class="notice-copy">① 导购生成清单 → ② 地图查看货架 → ③ 下方模拟加购 → ④ 购物车下单和模拟付款 → ⑤ 订单核验</text>
+    <view><button size="mini" bindtap="openGuide">智能导购</button><button size="mini" bindtap="openMap">商品地图</button><button size="mini" bindtap="openCart">购物车</button><button size="mini" bindtap="openOrders">订单记录</button></view>
+  </view>
+  <view class="notice-band">
+    <text class="notice-title">模拟数据不会调用 CanMV</text>
+      <text class="notice-copy">数量调整仅保存在当前页面，点击添加后才会改变购物车。</text>
+  </view>
+
+  <view class="search-row">
+    <input
+      class="search-input"
+      value="{{searchText}}"
+      bindinput="updateSearch"
+      placeholder="搜索商品名称、识别标签或 SKU"
+      confirm-type="search"
+    ></input>
+    <button wx:if="{{searchText}}" class="clear-search" bindtap="clearSearch">清除</button>
+  </view>
+
+  <view wx:if="{{quickProducts.length}}" class="quick-section">
+    <text class="section-title-plain">快捷添加</text>
+    <view class="quick-products">
+      <button
+        wx:for="{{quickProducts}}"
+        wx:key="product_id"
+        class="quick-product"
+        data-label="{{item.recognition_label}}"
+        bindtap="addQuickProduct"
+        disabled="{{mutationBusy}}"
+      >+ {{item.name}}</button>
+    </view>
+  </view>
+
+  <view class="catalog-head">
+    <text class="section-title-plain">可识别商品</text>
+    <text class="catalog-summary">已选 {{selectedKinds}} 种 · {{selectedCount}} 件</text>
+  </view>
+
+  <view wx:if="{{loading}}" class="page-state">商品目录加载中</view>
+  <view wx:elif="{{error && !products.length}}" class="page-state error-text">{{error}}</view>
+  <view wx:elif="{{!filteredProducts.length}}" class="page-state">没有匹配的可识别商品</view>
+  <view wx:else class="product-list">
+    <view wx:for="{{filteredProducts}}" wx:key="product_id" class="product-row">
+      <view class="product-copy">
+        <text class="product-name">{{item.name}}</text>
+        <text class="product-meta">{{item.price_display}} · {{item.recognition_label}}</text>
+      </view>
+      <view
+        class="quantity-button {{mutationBusy || item.simulatorQuantity <= 0 ? 'is-disabled' : ''}}"
+        data-label="{{item.recognition_label}}"
+        data-delta="-1"
+        bindtap="adjustProduct"
+        hover-class="quantity-button-hover"
+        role="button"
+        aria-disabled="{{mutationBusy || item.simulatorQuantity <= 0}}"
+        aria-label="减少数量"
+      >−</view>
+      <text class="quantity-value">{{item.simulatorQuantity}}</text>
+      <view
+        class="quantity-button {{mutationBusy ? 'is-disabled' : ''}}"
+        data-label="{{item.recognition_label}}"
+        data-delta="1"
+        bindtap="adjustProduct"
+        hover-class="quantity-button-hover"
+        role="button"
+        aria-disabled="{{mutationBusy}}"
+        aria-label="增加数量"
+      >+</view>
+    </view>
+  </view>
+
+  <text wx:if="{{error && products.length}}" class="inline-error">{{error}}</text>
+
+  <view class="action-bar">
+    <view class="action-summary">
+      <text>待添加</text>
+      <text class="action-count">{{selectedCount}} 件</text>
+    </view>
+    <button
+      class="secondary-button clear-button"
+      bindtap="clearSnapshot"
+      disabled="{{mutationBusy}}"
+    >清空模拟</button>
+    <button
+      class="primary-button send-button"
+      bindtap="addProducts"
+      loading="{{mutationBusy}}"
+      disabled="{{mutationBusy}}"
+    >添加商品</button>
+  </view>
+</view>

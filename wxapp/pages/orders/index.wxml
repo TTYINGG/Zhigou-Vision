@@ -1,0 +1,59 @@
+<view class="page-shell">
+  <view class="page-head">
+    <text class="page-title">历史订单</text>
+    <text class="muted">最近完成的购物记录</text>
+  </view>
+
+  <view wx:if="{{orders.length}}" class="order-list">
+    <text wx:if="{{error && orders.length}}" class="error-text error-line">{{error}}</text>
+    <view class="order-tabs" role="tablist">
+      <view class="order-tab {{activeFilter === 'all' ? 'is-active' : ''}}" data-filter="all" bindtap="setOrderFilter" role="tab" aria-selected="{{activeFilter === 'all'}}">全部</view>
+      <view class="order-tab {{activeFilter === 'pending' ? 'is-active' : ''}}" data-filter="pending" bindtap="setOrderFilter" role="tab" aria-selected="{{activeFilter === 'pending'}}">待支付</view>
+      <view class="order-tab {{activeFilter === 'paid' ? 'is-active' : ''}}" data-filter="paid" bindtap="setOrderFilter" role="tab" aria-selected="{{activeFilter === 'paid'}}">已完成</view>
+    </view>
+    <view wx:if="{{visibleOrders.length}}" class="order-list-items">
+    <view
+      wx:for="{{visibleOrders}}"
+      wx:key="order_number"
+      class="section order-row"
+      bindtap="openOrderDetail"
+      data-order-number="{{item.order_number}}"
+    >
+      <view class="order-head">
+        <text class="order-status-title">{{item.order_status === 'cancelled' ? '订单已取消' : item.payment_status === 'pending' ? '待支付订单' : '订单已完成'}}</text>
+        <text class="order-total">{{item.total_display}}</text>
+      </view>
+      <view wx:if="{{item.items && item.items.length}}" class="order-items-preview">
+        <text wx:for="{{item.items}}" wx:key="product_id" wx:for-item="orderItem" class="order-item-preview">{{orderItem.name}} ×{{orderItem.quantity}}</text>
+      </view>
+      <view class="order-meta">
+        <text>{{item.created_at}}</text>
+        <text>{{item.item_count}} 件商品</text>
+      </view>
+      <view class="order-foot">
+        <text class="payment-badge {{item.order_status === 'cancelled' ? 'is-cancelled' : item.payment_status === 'pending' ? 'is-pending' : 'is-paid'}}">{{item.order_status === 'cancelled' ? item.order_status_display : item.payment_status_display}}</text>
+        <view wx:if="{{item.payment_status === 'pending' && item.order_status !== 'cancelled'}}" class="order-actions">
+          <button class="order-button pay-order-button" catchtap="continuePayment" data-order-number="{{item.order_number}}">去支付</button>
+          <button class="order-button cancel-order-button" catchtap="cancelOrder" data-order-number="{{item.order_number}}">取消订单</button>
+        </view>
+        <view wx:else class="order-foot-end"><text wx:if="{{item.points_awarded}}" class="order-points">获得 {{item.points_awarded}} 积分</text><text class="order-link">查看 ›</text></view>
+      </view>
+    </view>
+    </view>
+    <view wx:else class="empty-filter">
+      <text>当前分类暂无订单</text>
+    </view>
+  </view>
+  <view wx:elif="{{error && !orders.length}}" class="empty-orders error-state">
+    <text class="error-text">{{error}}</text>
+    <button class="secondary-button empty-state-button" bindtap="reloadOrders">重新加载</button>
+  </view>
+  <view wx:elif="{{!loading && !error && !orders.length}}" class="empty-orders">
+    <text class="empty-title">还没有历史订单</text>
+    <text class="muted">完成一次智能购物后，订单会显示在这里</text>
+    <button class="primary-button empty-state-button" bindtap="startShopping">开始购物</button>
+  </view>
+  <view wx:else class="empty-orders">
+    <text>正在读取订单</text>
+  </view>
+</view>

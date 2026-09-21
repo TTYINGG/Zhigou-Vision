@@ -1,0 +1,96 @@
+<view class="page-shell">
+  <view class="page-head">
+    <view>
+      <text class="page-title">订单详情</text>
+      <text class="muted">{{orderNumber || '未提供订单号'}}</text>
+    </view>
+    <button class="secondary-button back-button" bindtap="goBack">返回</button>
+  </view>
+
+  <view wx:if="{{loading && !order}}" class="section empty-state">
+    <text>正在读取订单详情</text>
+  </view>
+
+  <view wx:elif="{{missing}}" class="section empty-state">
+    <text class="empty-title">订单不存在</text>
+    <text class="muted">ORDER_NOT_FOUND</text>
+  </view>
+
+  <block wx:elif="{{order}}">
+    <text wx:if="{{error}}" class="error-text detail-error">{{error}}</text>
+    <view class="section detail-section">
+      <view class="detail-status-head">
+        <view class="detail-status-mark {{order.order_status === 'cancelled' ? 'is-cancelled' : order.payment_status === 'paid' ? 'is-paid' : 'is-pending'}}"><text>{{order.payment_status === 'paid' ? '✓' : order.order_status === 'cancelled' ? '!' : '·'}}</text></view>
+        <view><text class="detail-status-title">{{order.order_status === 'cancelled' ? '订单已取消' : order.payment_status === 'paid' ? '订单完成' : '待支付订单'}}</text><text class="detail-status-note">{{order.created_at}} · {{order.item_count}} 件商品</text></view>
+      </view>
+      <view class="summary-row">
+        <text class="summary-label">下单时间</text>
+        <text>{{order.created_at}}</text>
+      </view>
+      <view class="summary-row">
+        <text class="summary-label">商品件数</text>
+        <text>{{order.item_count}} 件</text>
+      </view>
+      <view class="summary-row total-row">
+        <text class="summary-label">实付金额</text>
+        <text class="total-value">{{amountBreakdown.payable}}</text>
+      </view>
+      <view class="summary-row points-row">
+        <text class="summary-label">积分收益</text>
+        <text class="points-value">{{pointsText}}</text>
+      </view>
+      <view class="summary-row">
+        <text class="summary-label">支付状态</text>
+        <text class="payment-status {{order.order_status === 'cancelled' ? 'is-cancelled' : order.payment_status === 'pending' ? 'is-pending' : 'is-paid'}}">{{order.order_status === 'cancelled' ? order.order_status_display : order.payment_status_display}}</text>
+      </view>
+      <view wx:if="{{order.payment_method_display}}" class="summary-row">
+        <text class="summary-label">支付方式</text>
+        <text>{{order.payment_method_display}}</text>
+      </view>
+      <view wx:if="{{order.paid_at}}" class="summary-row">
+        <text class="summary-label">支付时间</text>
+        <text>{{order.paid_at}}</text>
+      </view>
+      <view wx:if="{{order.payment_number}}" class="summary-row payment-number-row">
+        <text class="summary-label">支付流水号</text>
+        <text class="payment-number">{{order.payment_number}}</text>
+      </view>
+    </view>
+
+    <button
+      wx:if="{{order.payment_status === 'pending' && order.order_status !== 'cancelled'}}"
+      class="primary-button continue-payment-button"
+      bindtap="continuePayment"
+    >继续支付</button>
+    <button
+      wx:if="{{order.payment_status === 'pending' && order.order_status !== 'cancelled'}}"
+      class="secondary-button cancel-order-button"
+      bindtap="cancelOrder"
+    >取消订单</button>
+
+    <view class="section detail-section">
+      <view class="section-title">商品清单</view>
+      <view wx:for="{{order.items}}" wx:key="product_id" class="detail-item">
+        <image class="detail-item-image" src="{{item.image_url}}" mode="aspectFit"></image>
+        <view class="item-copy">
+          <text class="item-name">{{item.name}}</text>
+          <text class="item-meta">{{item.unit_price_display}} / 件</text>
+        </view>
+        <view class="item-values">
+          <text class="item-quantity">x{{item.quantity}}</text>
+          <text class="item-subtotal">{{item.subtotal_display}}</text>
+        </view>
+      </view>
+      <view class="detail-amounts">
+        <view><text>商品金额</text><text>{{amountBreakdown.subtotal}}</text></view>
+        <view><text>优惠</text><text>{{amountBreakdown.discount}}</text></view>
+        <view><text>积分抵扣</text><text>{{amountBreakdown.pointsDeduction}}</text></view>
+        <view class="detail-payable"><text>实付</text><text>{{amountBreakdown.payable}}</text></view>
+      </view>
+    </view>
+  </block>
+
+  <view wx:elif="{{error && !order}}" class="section empty-state">
+    <text class="error-text">{{error}}</text>
+  </view>
+</view>

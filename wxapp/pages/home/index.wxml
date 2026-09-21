@@ -1,0 +1,68 @@
+<view class="page-shell home-page">
+  <view class="home-greeting">
+    <view>
+      <text class="eyebrow">智购视界</text>
+      <text class="home-title">{{greeting}}</text>
+      <text class="muted">从购物目的到商品位置，一站完成</text>
+    </view>
+    <view class="home-avatar" bindtap="openMember"><text>{{avatarText}}</text></view>
+  </view>
+
+  <view class="smart-entry" bindtap="openGuide">
+    <view class="smart-entry-copy">
+      <text class="smart-entry-kicker">智能超市导购</text>
+      <text class="smart-entry-title">这次来超市，想买什么？</text>
+      <text class="smart-entry-note">说说购物目的，查看推荐商品、价格和货架位置</text>
+      <view class="entry-button"><text>规划采购清单</text><text class="entry-arrow">›</text></view>
+    </view>
+  </view>
+
+  <view class="feature-grid"><view class="feature-card" wx:for="{{features}}" wx:key="page" wx:if="{{(item.page !== 'merchant' && item.page !== 'rag-demo') || user.role === 'merchant' || user.role === 'admin'}}" data-page="{{item.page}}" bindtap="openFeature"><text class="feature-title">{{item.title}} ↗</text><text class="feature-note">{{item.note}}</text></view></view>
+  <view class="smart-entry" bindtap="startShopping">
+    <view class="smart-entry-copy">
+      <text class="smart-entry-kicker">AI 视觉识别</text>
+      <text class="smart-entry-title">智能购物</text>
+      <text class="smart-entry-note">商品无需逐件扫码，放入识别区域即可自动加入购物车</text>
+      <view class="entry-button"><text>开始购物</text><text class="entry-arrow">›</text></view>
+    </view>
+    <view class="smart-entry-visual"><text>AI</text><text>识别中</text></view>
+  </view>
+
+  <view class="status-row">
+    <button size="mini" bindtap="openMap">立体超市地图</button>
+    <view class="status-dot {{deviceOnline ? 'online' : 'offline'}}"></view>
+    <text>{{deviceText}}</text>
+    <text class="status-link" bindtap="startShopping">查看</text>
+  </view>
+
+  <view class="cart-preview" wx:if="{{cart.item_count}}" bindtap="openCart">
+    <view><text class="section-label">我的智能购物</text><text class="muted">{{cart.item_count}} 件商品 · {{cartPoints}}</text></view>
+    <view class="cart-preview-total"><text>{{cart.total_display}}</text><text>查看购物车 ›</text></view>
+  </view>
+
+  <view class="section recommendation-section">
+    <view class="section-heading"><text class="section-label">今日推荐</text><view class="recommendation-actions"><text class="section-note">精选商品</text><button class="refresh-button" bindtap="refreshHome" loading="{{loading}}" disabled="{{loading}}">换一批</button></view></view>
+    <view class="product-grid" wx:if="{{products.length}}">
+      <view class="product-item" wx:for="{{products}}" wx:key="id">
+        <image class="product-image" src="{{item.image_url}}" mode="aspectFit"></image>
+        <text class="product-name">{{item.name}}</text>
+        <view class="product-item-foot">
+          <text class="product-price">{{item.price_display}}</text>
+          <view class="recommend-quantity-control">
+            <view class="recommend-quantity-button {{item.quantity <= 0 ? 'is-disabled' : ''}}" data-id="{{item.id}}" data-delta="-1" bindtap="adjustQuantity" role="button" aria-label="减少数量">−</view>
+            <text class="recommend-quantity-value">{{item.quantity}}</text>
+            <view class="recommend-quantity-button" data-id="{{item.id}}" data-delta="1" bindtap="adjustQuantity" role="button" aria-label="增加数量">+</view>
+          </view>
+        </view>
+      </view>
+    </view>
+    <view class="empty-inline" wx:else><text>商品推荐加载中</text></view>
+  </view>
+
+  <view class="value-grid">
+    <view class="value-card points-card" bindtap="openMember"><text class="value-label">当前积分</text><text class="value-number">{{loggedIn ? points : '--'}}</text><text class="value-note">消费即可获得积分</text></view>
+    <view class="value-card mall-card" bindtap="openMall"><text class="value-label">积分商城</text><text class="value-number">礼</text><text class="value-note">兑换精选好礼 ›</text></view>
+  </view>
+
+  <text wx:if="{{error}}" class="error-text home-error">{{error}}</text>
+</view>

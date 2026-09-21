@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>完整演示 · 智购视界</title><link rel="stylesheet" href="/static/guide.css"><link rel="stylesheet" href="/static/knowledge.css">
+<script src="/static/session.js" defer></script><script src="/static/demo.js" defer></script></head>
+<body><main class="guide-shell">
+<nav><a class="brand" href="/demo">智购视界 <span>演示首页</span></a><a href="/guide">智能导购</a><a href="/map">商品地图</a><a href="/">购物车</a></nav>
+<header><p class="eyebrow">从需求到成交</p><h1>走完一次<br>智能购物。</h1><p>不连接硬件也能体验导购、定位、购物和模拟支付。每一步都有可核对的结果。</p></header>
+<section class="purpose-card"><h2>演示准备情况</h2><p>{{ product_count }} 种在售商品 · {{ located_count }}/{{ product_count }} 已定位到货架层 · {{ knowledge_count }} 篇知识资料</p>
+{% if unmapped %}<p role="status">以下商品的位置需要商家补充：</p><ul>{% for product in unmapped %}<li><a href="/map?product_id={{ product.id }}">{{ product.name }}</a> · {{ product.map_message }}</li>{% endfor %}</ul>{% else %}<p>全部在售商品已关联地图，可直接开始。</p>{% endif %}
+<p>地图中的演示位置仅用于展示；商品数量、价格和库存读取当前数据库。</p></section>
+<section class="purpose-card"><h2>1 · 描述需求，查看推荐依据</h2><p>选择一个场景，查看引用资料和当前售价，再点击商品定位。</p>
+<div class="examples"><button data-purpose="赶早八，想边走边吃">早八通勤</button><button data-purpose="开学准备宿舍用品">开学返校</button><button data-purpose="出差旅行要带哪些东西">出差旅行</button><button data-purpose="整理居家办公工位">办公采购</button></div>
+<p id="demo-message" role="status"></p><div id="demo-plan"></div><a href="/guide">输入自己的需求 →</a></section>
+<section class="purpose-card"><h2>2 · 在地图上找商品</h2><p>点击货架或搜索商品，核对楼层、区域、货架、从下往上的层数。可旋转、缩放地图。</p><a href="/map">打开立体地图 →</a></section>
+<section class="purpose-card"><h2>3 · 加入购物车，完成模拟付款</h2><p>先登录账号，进入购物车，在商品模拟器中增加苹果和香蕉；核对数量、金额，点击“确认下单”，再选择支付方式并点击“模拟支付成功”。</p><p>模拟操作会生成当前账号的演示订单并更新库存，不发生真实扣款。采购推荐不会自动加入购物车。</p><a href="/">进入购物车 →</a></section>
+<section class="purpose-card"><h2>4 · 核验订单与积分</h2><p>支付后在购物车工作台查看订单记录；小程序“订单”和“我的”可查看订单详情、积分及礼品兑换。</p><button id="check-result" class="primary">检查我的演示结果</button><p id="result-status" role="status"></p></section>
+{% if viewer and viewer.role in ['merchant', 'admin'] %}
+<section class="purpose-card"><h2>商家管理闭环</h2><div class="examples"><a href="/demo/rag">知识库开关对比</a><a href="/admin">商品、库存与销售</a><a href="/map/edit">编辑地图布局</a></div><p>修改知识文档后重新生成推荐，修改商品货架后刷新地图，支付后检查库存与销售记录。</p></section>
+{% endif %}
+<footer>无 API Key 时采用本地 BM25 检索和证据模板；接入模型后显示实际使用的生成方式。摄像头识别效果需另行连接 K230 验证。</footer>
+</main></body></html>

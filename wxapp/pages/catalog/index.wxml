@@ -1,0 +1,38 @@
+<view class="page-shell catalog-page">
+  <view class="catalog-header">
+    <view>
+      <text class="page-title">商品目录</text>
+      <text class="page-subtitle">选择商品后，会加入现有智能购物车</text>
+    </view>
+    <view class="cart-link" bindtap="openCart"><text>购物车</text><text class="cart-count">{{cartItemCount}}</text></view>
+  </view>
+
+  <view class="catalog-search">
+    <input class="search-input" value="{{searchText}}" bindinput="updateSearch" placeholder="搜索商品名称" confirm-type="search"></input>
+  </view>
+
+  <scroll-view class="category-tabs" scroll-x="true" show-scrollbar="false">
+    <view wx:for="{{categories}}" wx:key="*this" class="category-tab {{activeCategory === item ? 'is-active' : ''}}" data-category="{{item}}" bindtap="selectCategory">{{item}}</view>
+  </scroll-view>
+
+  <view wx:if="{{loading}}" class="catalog-state">商品目录加载中</view>
+  <view wx:elif="{{error && !products.length}}" class="catalog-state error-text">{{error}}</view>
+  <view wx:elif="{{!filteredProducts.length}}" class="catalog-state">没有找到匹配商品</view>
+  <view wx:else class="catalog-grid">
+    <view wx:for="{{filteredProducts}}" wx:key="id" class="catalog-card">
+      <image class="catalog-image" src="{{item.image_url}}" mode="aspectFit"></image>
+      <text class="catalog-name">{{item.name}}</text>
+      <text class="muted">{{item.unit}}</text>
+      <text class="muted">{{item.location_display}}</text>
+      <view class="catalog-card-foot">
+        <text class="catalog-price">{{item.price_display}}</text>
+        <view class="quantity-control">
+          <view class="quantity-button {{item.quantity <= 0 ? 'is-disabled' : ''}}" data-id="{{item.id}}" data-delta="-1" bindtap="adjustQuantity" role="button" aria-label="减少数量">−</view>
+          <text class="quantity-value">{{item.quantity}}</text>
+          <view class="quantity-button" data-id="{{item.id}}" data-delta="1" bindtap="adjustQuantity" role="button" aria-label="增加数量">+</view>
+        </view>
+      </view>
+    </view>
+  </view>
+  <text wx:if="{{error && products.length}}" class="inline-error">{{error}}</text>
+</view>

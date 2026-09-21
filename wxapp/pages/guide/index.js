@@ -1,0 +1,30 @@
+const api = require("../../utils/api");
+const service = require("../../utils/supermarket");
+
+Page({
+  data: { purpose: "", loading: false, error: "", plan: null, foundCount: 0 },
+  onLoad(options) { if(options.purpose)this.setData({purpose:decodeURIComponent(options.purpose)}); },
+  updatePurpose(event) { this.setData({ purpose: event.detail.value }); },
+  chooseExample(event) { this.setData({ purpose: event.currentTarget.dataset.purpose }); },
+  generatePlan() {
+    if (this.data.loading) return;
+    if (!this.data.purpose.trim()) { this.setData({ error: "请先描述这次购物的目的" }); return; }
+    this.setData({ loading: true, error: "", plan: null, foundCount: 0 });
+    service.plan(this.data.purpose.trim()).then(plan => {
+      plan.items = (plan.items || []).map(item => ({ ...item, found: false }));
+      this.setData({ plan });
+    }).catch(error => {
+      this.setData({ error: api.toUserMessage(error) });
+    }).finally(() => this.setData({ loading: false }));
+  },
+  toggleFound(event) {
+    const id = Number(event.currentTarget.dataset.id);
+    const plan = this.data.plan;
+    if (!plan) return;
+    const items = plan.items.map(item => item.id === id ? { ...item, found: !item.found } : item);
+    this.setData({ plan: { ...plan, items }, foundCount: items.filter(item => item.found).length });
+  },
+  openSettings() { wx.navigateTo({ url: "/pages/settings/index" }); },
+  openMap(event) { wx.navigateTo({ url: `/pages/store-map/index?product_id=${encodeURIComponent(event.currentTarget.dataset.id)}` }); },
+  openCart() { wx.switchTab({ url: "/pages/cart/index" }); },
+});

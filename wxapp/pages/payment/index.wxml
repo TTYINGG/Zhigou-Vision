@@ -1,0 +1,127 @@
+<view class="page-shell">
+  <view class="page-head">
+    <text class="page-title">模拟支付</text>
+    <text class="muted">支付演示，不会产生真实扣款</text>
+  </view>
+
+  <view wx:if="{{loading && !order}}" class="section empty-state">
+    <text>正在读取订单</text>
+  </view>
+
+  <view wx:elif="{{order}}">
+    <view class="order-journey" aria-label="购物结算流程">
+      <view class="journey-step is-done"><text class="journey-mark">✓</text><text>购物车</text></view>
+      <view class="journey-line is-done"></view>
+      <view class="journey-step is-done"><text class="journey-mark">✓</text><text>订单</text></view>
+      <view class="journey-line is-done"></view>
+      <view class="journey-step {{order.payment_status === 'paid' ? 'is-done' : 'is-current'}}"><text class="journey-mark">{{order.payment_status === 'paid' ? '✓' : '3'}}</text><text>支付</text></view>
+      <view class="journey-line {{order.payment_status === 'paid' ? 'is-done' : ''}}"></view>
+      <view class="journey-step {{order.payment_status === 'paid' ? 'is-current' : ''}}"><text class="journey-mark">4</text><text>积分</text></view>
+    </view>
+    <view class="section order-summary">
+      <text class="summary-title">确认订单</text>
+      <view class="checkout-items">
+        <view wx:for="{{order.items}}" wx:key="product_id" class="checkout-item">
+          <image class="checkout-item-image" src="{{item.image_url}}" mode="aspectFit"></image>
+          <view><text class="method-name">{{item.name}} ×{{item.quantity}}</text><text class="method-note">{{item.unit_price_display}} / 件</text></view>
+          <text>{{item.subtotal_display}}</text>
+        </view>
+      </view>
+      <view class="amount-breakdown">
+        <view><text>商品金额</text><text>{{amountBreakdown.subtotal}}</text></view>
+        <view><text>会员优惠</text><text>{{amountBreakdown.discount}}</text></view>
+        <view><text>积分抵扣</text><text>{{amountBreakdown.pointsDeduction}}</text></view>
+      </view>
+      <view class="amount-row">
+        <text class="summary-label">实付金额</text>
+        <text class="amount">{{amountBreakdown.payable}}</text>
+      </view>
+      <text class="item-count">共 {{order.item_count}} 件商品</text>
+      <view class="points-benefit">
+        <text class="points-benefit-mark">积</text>
+        <text>{{pointsText}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{paymentBusy || paymentPhase === 'success'}}" class="section payment-progress {{paymentPhase}}">
+      <view class="payment-progress-icon">{{paymentPhase === 'success' ? '✓' : '•••'}}</view>
+      <text class="progress-title">{{paymentStatusText}}</text>
+      <text class="progress-note">{{paymentPhase === 'success' ? '服务端已确认订单，请保存支付凭证' : '请稍候，正在与支付服务确认'}}</text>
+      <view class="payment-steps">
+        <view class="payment-step {{paymentStage >= 1 ? 'is-done' : ''}}">
+          <text class="step-mark">{{paymentStage >= 1 ? '✓' : '1'}}</text>
+          <text>发起付款</text>
+        </view>
+        <view class="payment-step {{paymentStage >= 2 ? 'is-done' : ''}}">
+          <text class="step-mark">{{paymentStage >= 2 ? '✓' : '2'}}</text>
+          <text>确认结果</text>
+        </view>
+        <view class="payment-step {{paymentStage >= 3 ? 'is-done' : ''}}">
+          <text class="step-mark">{{paymentStage >= 3 ? '✓' : '3'}}</text>
+          <text>完成支付</text>
+        </view>
+      </view>
+      <view wx:if="{{paymentPhase === 'success'}}" class="payment-receipt">
+        <text>支付方式：{{order.payment_method_display}}</text>
+        <text wx:if="{{order.payment_number}}">支付流水：{{order.payment_number}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{order.payment_status === 'pending' && order.order_status !== 'cancelled' && !paymentBusy}}" class="section">
+      <view class="section-title">选择支付方式</view>
+      <view
+        class="payment-option {{paymentMethod === 'wechat_demo' ? 'is-selected' : ''}}"
+        bindtap="selectPaymentMethod"
+        data-method="wechat_demo"
+      >
+        <view>
+          <text class="method-name">微信支付</text>
+          <text class="method-note">演示模式</text>
+        </view>
+        <text class="option-mark">{{paymentMethod === 'wechat_demo' ? '已选' : ''}}</text>
+      </view>
+      <view
+        class="payment-option {{paymentMethod === 'alipay_demo' ? 'is-selected' : ''}}"
+        bindtap="selectPaymentMethod"
+        data-method="alipay_demo"
+      >
+        <view>
+          <text class="method-name">支付宝</text>
+          <text class="method-note">演示模式</text>
+        </view>
+        <text class="option-mark">{{paymentMethod === 'alipay_demo' ? '已选' : ''}}</text>
+      </view>
+    </view>
+
+    <view wx:elif="{{order.order_status === 'cancelled' && !paymentBusy}}" class="section cancelled-summary">
+      <text class="cancelled-title">订单已取消</text>
+      <text class="muted">该订单不能继续支付</text>
+    </view>
+
+    <view wx:elif="{{order.payment_status === 'paid' && !paymentBusy}}" class="section paid-summary">
+      <text class="paid-title">已支付</text>
+      <text>{{order.payment_method_display}}</text>
+      <text wx:if="{{order.paid_at}}" class="muted">{{order.paid_at}}</text>
+      <text wx:if="{{order.payment_number}}" class="payment-number">{{order.payment_number}}</text>
+    </view>
+
+    <text wx:if="{{error}}" class="error-text error-line">{{error}}</text>
+    <button
+      wx:if="{{!paymentBusy}}"
+      class="primary-button payment-button"
+      bindtap="submitPayment"
+      disabled="{{paymentBusy}}"
+      loading="{{paymentBusy}}"
+    >{{order.order_status === 'cancelled' || order.payment_status === 'paid' ? '查看订单详情' : '确认模拟支付'}}</button>
+    <button
+      wx:if="{{!paymentBusy && order.payment_status === 'pending' && order.order_status !== 'cancelled'}}"
+      class="secondary-button cancel-payment-button"
+      bindtap="cancelOrder"
+    >取消订单</button>
+    <text wx:if="{{!paymentBusy && order.payment_status === 'pending' && order.order_status !== 'cancelled'}}" class="payment-hint">当前方式：{{paymentMethodText}}</text>
+  </view>
+
+  <view wx:else class="section empty-state">
+    <text class="error-text">{{error || '订单不存在'}}</text>
+  </view>
+</view>

@@ -1,0 +1,17 @@
+{
+  "name": "智购视界 · 演示超市",
+  "is_demo": true,
+  "width": 20,
+  "depth": 16,
+  "entrance": {"x": 10, "z": 15.6},
+  "shelves": [
+    {"id": "fruit-a01", "zone": "演示水果区", "name": "A-01货架", "x": 2, "z": 3, "width": 3.6, "depth": 1.5, "height": 2.2, "levels": 3, "color": "#83ad73"},
+    {"id": "fruit-a02", "zone": "演示水果区", "name": "A-02货架", "x": 2, "z": 7, "width": 3.6, "depth": 1.5, "height": 2.2, "levels": 3, "color": "#83ad73"},
+    {"id": "food-b02", "zone": "演示食品区", "name": "B-02货架", "x": 8.2, "z": 3, "width": 3.6, "depth": 1.5, "height": 2.4, "levels": 4, "color": "#d8b16e"},
+    {"id": "food-b03", "zone": "演示食品区", "name": "B-03货架", "x": 8.2, "z": 7, "width": 3.6, "depth": 1.5, "height": 2.4, "levels": 4, "color": "#d8b16e"},
+    {"id": "drink-c01", "zone": "演示饮料区", "name": "C-01货架", "x": 14.4, "z": 3, "width": 3.6, "depth": 1.5, "height": 2.6, "levels": 4, "color": "#77b7c8"},
+    {"id": "drink-c02", "zone": "演示饮料区", "name": "C-02货架", "x": 14.4, "z": 7, "width": 3.6, "depth": 1.5, "height": 2.6, "levels": 4, "color": "#77b7c8"},
+    {"id": "daily-d01", "zone": "演示日用品区", "name": "D-01货架", "x": 2, "z": 11, "width": 3.6, "depth": 1.5, "height": 2.4, "levels": 4, "color": "#b2a1c7"},
+    {"id": "daily-d02", "zone": "演示日用品区", "name": "D-02货架", "x": 14.4, "z": 11, "width": 3.6, "depth": 1.5, "height": 2.4, "levels": 4, "color": "#b2a1c7"}
+  ]
+}

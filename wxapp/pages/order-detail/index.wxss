@@ -1,0 +1,277 @@
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.page-title {
+  display: block;
+  font-size: 42rpx;
+  font-weight: 900;
+}
+
+.back-button {
+  min-width: 132rpx;
+  margin: 0;
+}
+
+.detail-section,
+.empty-state {
+  margin-top: 22rpx;
+}
+
+.detail-error {
+  display: block;
+  margin-top: 22rpx;
+}
+
+.detail-section {
+  overflow: hidden;
+}
+
+.detail-status-head {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 24rpx 26rpx;
+  border-bottom: 1rpx solid #e4e8e5;
+  background: #fbfdfd;
+}
+
+.detail-status-mark {
+  display: flex;
+  width: 64rpx;
+  height: 64rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20rpx;
+  font-size: 36rpx;
+  font-weight: 900;
+}
+
+.detail-status-mark.is-paid { background: #d9f4e8; color: #15958c; }
+.detail-status-mark.is-pending { background: #fff1cc; color: #a05a18; }
+.detail-status-mark.is-cancelled { background: #f3e8e6; color: #a13b35; }
+
+.detail-status-title,
+.detail-status-note {
+  display: block;
+}
+
+.detail-status-title { color: #243b37; font-size: 29rpx; font-weight: 900; }
+.detail-status-note { margin-top: 6rpx; color: #69736d; font-size: 22rpx; }
+
+.empty-state {
+  display: flex;
+  min-height: 220rpx;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  padding: 24rpx;
+  text-align: center;
+}
+
+.empty-title {
+  font-size: 30rpx;
+  font-weight: 800;
+}
+
+.summary-row,
+.detail-item,
+.item-values {
+  display: flex;
+  align-items: center;
+}
+
+.summary-row,
+.detail-item {
+  justify-content: space-between;
+  gap: 20rpx;
+  padding: 24rpx;
+}
+
+.detail-item-image {
+  display: block;
+  flex: 0 0 96rpx;
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 10rpx;
+  background: #f8faf9;
+}
+
+.summary-row + .summary-row,
+.detail-item + .detail-item {
+  border-top: 1rpx solid #e4e8e5;
+}
+
+.summary-label {
+  color: #69736d;
+}
+
+.total-row .summary-label,
+.total-value {
+  font-weight: 800;
+}
+
+.total-value {
+  color: #15958c;
+  font-size: 34rpx;
+}
+
+.points-row {
+  background: #f6fbf8;
+}
+
+.points-value {
+  max-width: 58%;
+  color: #15958c;
+  font-weight: 800;
+  text-align: right;
+}
+
+.payment-status {
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  font-weight: 800;
+}
+
+.payment-status.is-pending {
+  background: #fff1cc;
+  color: #8a5700;
+}
+
+.payment-status.is-paid {
+  background: #d9f4e8;
+  color: #056e4e;
+}
+
+.payment-status.is-cancelled {
+  color: #a13b35;
+}
+
+.payment-number-row {
+  align-items: flex-start;
+}
+
+.payment-number {
+  max-width: 410rpx;
+  color: #69736d;
+  font-family: monospace;
+  font-size: 22rpx;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.continue-payment-button {
+  margin-top: 22rpx;
+}
+
+.cancel-order-button {
+  margin-top: 14rpx;
+  color: #a13b35;
+}
+
+.item-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.item-name,
+.item-meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-name {
+  font-weight: 800;
+}
+
+.item-meta {
+  margin-top: 6rpx;
+  color: #69736d;
+  font-size: 22rpx;
+}
+
+.item-values {
+  flex: 0 0 auto;
+  gap: 18rpx;
+}
+
+.item-quantity {
+  color: #69736d;
+  font-size: 24rpx;
+}
+
+.item-subtotal {
+  min-width: 110rpx;
+  text-align: right;
+  font-weight: 800;
+}
+
+.detail-amounts {
+  display: grid;
+  gap: 10rpx;
+  margin: 0 26rpx;
+  padding: 18rpx 0 22rpx;
+  border-top: 1rpx solid #e4e8e5;
+  color: #69736d;
+  font-size: 22rpx;
+}
+
+.detail-amounts view {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.detail-payable {
+  margin-top: 4rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid #edf1ee;
+  color: #243b37;
+  font-size: 26rpx;
+  font-weight: 800;
+}
+
+.detail-section {
+  border-color: #d8e3e1;
+  border-radius: 16rpx;
+  box-shadow: 0 8rpx 24rpx rgba(29, 55, 51, 0.055);
+}
+
+.detail-section::before {
+  display: block;
+  height: 6rpx;
+  background: #15958c;
+  content: "";
+}
+
+.summary-row,
+.detail-item {
+  padding-right: 26rpx;
+  padding-left: 26rpx;
+}
+
+.total-value,
+.points-value {
+  color: #15958c;
+}
+
+.detail-section .payment-status {
+  border-radius: 8rpx;
+}
+
+.empty-state {
+  border: 1rpx dashed #cbd8d5;
+  border-radius: 16rpx;
+  background: #f8faf9;
+}
+
+.detail-section { border-color: rgba(190,211,207,.86); background: rgba(255,255,255,.86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: 0 12rpx 28rpx rgba(29,55,51,.05); }
+.detail-item-image { border: 1rpx solid #e0ebe8; border-radius: 14rpx; }

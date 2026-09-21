@@ -1,0 +1,109 @@
+<view class="page-shell points-mall-page">
+  <view class="page-head">
+    <text class="page-title">积分商城</text>
+    <text class="muted">用消费积分兑换精选礼品</text>
+  </view>
+
+  <view wx:if="{{loading}}" class="section loading-section">
+    <text class="section-note">正在加载商城...</text>
+  </view>
+
+  <block wx:else>
+    <view wx:if="{{!user}}" class="section" style="padding:24rpx"><text>登录后查看积分并兑换礼品，当前可浏览在架礼品。</text><button bindtap="openLogin">登录 / 注册</button></view>
+    <view wx:if="{{redeemResult}}" class="redemption-success">
+      <view class="success-mark">✓</view>
+      <view class="success-copy"><text class="success-title">兑换成功</text><text>已使用 {{redeemResult.pointsCost}} 积分兑换 {{redeemResult.giftName}}</text><text>剩余积分 {{redeemResult.remainingPoints}}</text></view>
+      <text class="success-close" bindtap="dismissRedeemResult">×</text>
+    </view>
+    <view wx:if="{{user}}" class="section points-summary">
+      <view>
+        <text class="summary-label">可用积分</text>
+        <text class="summary-points">{{user.points}}</text>
+      </view>
+      <view class="summary-rule">
+        <text class="summary-rule-title">积分规则</text>
+        <text class="summary-rule-note">{{pointsRule}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{user}}" class="monthly-points">
+      <view><text class="summary-label">本月获得</text><text class="monthly-value is-earned">+{{monthlyEarned}}</text></view>
+      <view><text class="summary-label">本月使用</text><text class="monthly-value is-spent">-{{monthlySpent}}</text></view>
+    </view>
+
+    <view wx:if="{{user}}" class="section ledger-section">
+      <view class="section-heading">
+        <view>
+          <text class="section-label">积分明细</text>
+          <text class="section-note">每笔获得和使用都可以追溯</text>
+        </view>
+      </view>
+      <view wx:if="{{pointsLedger.length}}" class="ledger-list">
+        <view wx:for="{{pointsLedger}}" wx:key="id" class="ledger-row">
+          <view class="ledger-copy">
+            <text class="gift-name">{{item.reason}}</text>
+            <text class="gift-description">{{item.created_at}} · 余额 {{item.balance_after}} 分</text>
+          </view>
+          <text class="ledger-change {{item.direction === 'earned' ? 'is-earned' : 'is-spent'}}">{{item.change_display}} 分</text>
+        </view>
+      </view>
+      <text wx:else class="empty-record">完成首次消费或兑换后，这里会显示积分明细</text>
+    </view>
+
+    <view class="section gift-section">
+      <view class="section-heading">
+        <view>
+          <text class="section-label">精选礼品</text>
+          <text class="section-note">积分足够且有库存即可兑换</text>
+        </view>
+      </view>
+      <view wx:if="{{gifts.length}}" class="gift-grid">
+        <view wx:for="{{gifts}}" wx:key="id" class="gift-card">
+          <image class="gift-image" src="{{item.image_url}}" mode="aspectFit"></image>
+          <view class="gift-copy">
+            <text class="gift-name">{{item.name}}</text>
+            <text class="gift-description">{{item.description}}</text>
+            <text class="gift-stock">{{item.stock_quantity > 0 ? '剩余 ' + item.stock_quantity + ' 件' : '暂时兑完'}}</text>
+          </view>
+          <view class="gift-footer">
+            <text class="gift-cost">{{item.points_cost}} 分</text>
+            <button
+              class="primary-button redeem-button"
+              data-id="{{item.id}}"
+              bindtap="redeemGift"
+              disabled="{{redeemingId || item.stock_quantity <= 0 || (user && user.points < item.points_cost)}}"
+              loading="{{redeemingId === item.id}}"
+            >{{user ? '兑换' : '登录兑换'}}</button>
+          </view>
+        </view>
+      </view>
+      <view wx:else class="mall-empty">
+        <view class="mall-empty-icon"><text>礼</text></view>
+        <text class="empty-record-title">暂时没有可兑换礼品</text>
+        <text class="empty-record">新的礼品上架后会显示在这里</text>
+      </view>
+    </view>
+
+    <view wx:if="{{user}}" class="section redemption-section">
+      <view class="section-heading">
+        <view>
+          <text class="section-label">兑换记录</text>
+          <text class="section-note">最近的积分使用记录</text>
+        </view>
+      </view>
+      <view wx:if="{{redemptions.length}}" class="redemption-list">
+        <view wx:for="{{redemptions}}" wx:key="id" class="redemption-row">
+          <view class="redemption-copy">
+            <text class="gift-name">{{item.gift_name}}</text>
+            <text class="gift-description">{{item.created_at}}</text>
+          </view>
+          <text class="redemption-points">-{{item.points_cost}} 分</text>
+        </view>
+      </view>
+      <view wx:else class="empty-record"><text>还没有兑换记录</text></view>
+    </view>
+  </block>
+
+  <text wx:if="{{error}}" class="error-text mall-error">{{error}}</text>
+  <button wx:if="{{error}}" bindtap="retry">重新加载商城</button>
+</view>

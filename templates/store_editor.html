@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>超市空间编辑器 · 智购视界</title><link rel="stylesheet" href="/static/store-editor.css"><script src="/assets/layout-tools.js" defer></script><script src="/assets/store-model.js" defer></script><script src="/static/store-editor.js" defer></script><script src="/static/session.js" defer></script></head>
+<body>
+<header class="editor-header"><div><a href="/map">← 退出编辑</a><h1>超市空间编辑器</h1><span id="save-state">正在加载</span></div><div class="header-actions"><button id="undo" disabled>撤销</button><button id="redo" disabled>重做</button><button id="save-layout" class="primary" disabled>保存布局</button></div></header>
+<main class="editor-grid">
+  <aside class="palette">
+    <p class="eyebrow">BUILD YOUR STORE</p><h2>空间与楼层</h2>
+    <form id="floor-form">
+      <label>超市名称<input id="store-name" required maxlength="80"></label>
+      <label class="check"><input id="is-demo" type="checkbox">标记为演示布局</label>
+      <label>当前楼层<select id="floor-select"></select></label>
+      <div class="button-row"><button id="add-floor" type="button">＋ 增加楼层</button><button id="delete-floor" type="button" class="danger">删除楼层</button></div>
+      <label>楼层名称<input id="floor-name" required maxlength="80"></label>
+      <div class="field-pair"><label>宽度（米）<input id="floor-width" type="number" min="3" max="200" step="0.1" required></label><label>进深（米）<input id="floor-depth" type="number" min="3" max="200" step="0.1" required></label></div>
+      <button type="submit" class="wide">应用楼层设置</button>
+    </form>
+    <h2>地图模块库</h2><p class="hint">把当前楼层的货架与墙体保存为模块，再整组放置；副本不关联原商品。</p>
+    <label>模块名称<input id="module-name" maxlength="80" placeholder="例如：生鲜区组合"></label>
+    <button id="capture-module" type="button">保存本层为模块</button>
+    <label>选择模块<select id="module-select"></select></label>
+    <label>模块朝向（度）<input id="module-angle" type="number" value="0" min="0" max="359" step="1"></label>
+    <div class="button-row"><button id="place-module" type="button">放置模块</button><button id="delete-module" type="button">删除模块</button></div>
+    <h2>放置组件</h2><p class="hint">先选择组件，再点击地面放置。</p>
+    <div class="tool-grid">
+      <button data-tool="select" class="active">↖<span>选择 / 拖动</span></button><button data-tool="orbit">⟳<span>旋转视角</span></button>
+      <button data-tool="wall">▰<span>墙体</span></button><button data-tool="standard">▤<span>普通货架</span></button>
+      <button data-tool="double">▥<span>双面货架</span></button><button data-tool="fridge">▣<span>冷柜</span></button>
+      <button data-tool="display">▱<span>展示台</span></button><button data-tool="entrance">⇥<span>入口位置</span></button>
+    </div>
+    <label class="check"><input id="snap-grid" type="checkbox" checked>吸附到 0.5 米网格</label>
+    <p class="hint">拖动组件调整位置。右侧输入0～359°朝向；0°时正面朝向地图Z轴正方向。</p>
+  </aside>
+  <section class="workspace">
+    <div class="view-bar"><strong id="floor-title">空间画布</strong><div><button id="top-view">俯视摆放</button><button id="perspective-view" class="active">立体预览</button></div></div>
+    <canvas id="editor-canvas" aria-label="超市布局编辑画布，可拖动选中的墙体和货架"></canvas>
+    <div class="canvas-controls"><button id="zoom-minus" aria-label="缩小">−</button><button id="zoom-plus" aria-label="放大">＋</button><button id="reset-camera">重置视角</button><span id="object-count"></span></div>
+    <p id="edit-status" role="status">正在加载布局…</p>
+    <div class="workspace-note">编辑草稿不会立即影响顾客地图；保存后同步。楼层与货架层数分别设置。</div>
+  </section>
+  <aside class="inspector">
+    <p class="eyebrow">OBJECT PROPERTIES</p><h2>组件属性</h2>
+    <p id="empty-selection" class="hint">点击画布上的组件，或从下方列表选择。</p>
+    <form id="object-form" hidden>
+      <p id="object-type" class="type-badge"></p>
+      <label>名称<input id="object-name" required maxlength="60"></label>
+      <label id="zone-field">商品区域<input id="object-zone" maxlength="60"></label>
+      <label>所在楼层<select id="object-floor"></select></label>
+      <div class="field-pair"><label>X位置（米）<input id="object-x" type="number" min="-200" step="any" required></label><label>Z位置（米）<input id="object-z" type="number" min="-200" step="any" required></label></div>
+      <div class="field-pair"><label>宽度（米）<input id="object-width" type="number" min="0.1" step="0.1" required></label><label>进深（米）<input id="object-depth" type="number" min="0.1" step="0.1" required></label></div>
+      <div class="field-pair"><label>高度（米）<input id="object-height" type="number" min="0.3" max="10" step="0.1" required></label><label id="levels-field">货架层数<input id="object-levels" type="number" min="1" max="10" step="1"></label></div>
+      <label>朝向（0～359°，围绕中心旋转）<input id="object-rotation" type="number" min="0" max="359" step="1" value="0" required></label>
+      <label>组件颜色<input id="object-color" type="color"></label>
+      <button class="primary wide" type="submit">应用属性</button>
+      <div class="button-row"><button id="rotate-object" type="button">旋转90°</button><button id="duplicate-object" type="button">复制</button></div>
+      <button id="delete-object" type="button" class="danger wide">删除组件</button>
+      <p id="linked-products" class="hint"></p>
+    </form>
+    <h2>本层组件</h2><div id="object-list" class="object-list"></div>
+  </aside>
+</main>
+</body></html>

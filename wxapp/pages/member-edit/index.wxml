@@ -1,0 +1,59 @@
+<view class="page-shell member-edit-page">
+  <view class="page-head">
+    <text class="page-title">修改个人信息</text>
+    <text class="muted">管理你的资料与账号安全</text>
+  </view>
+
+  <view wx:if="{{loading}}" class="section loading-section">
+    <text class="section-note">正在加载个人信息...</text>
+  </view>
+
+  <block wx:elif="{{user}}">
+    <view class="section identity-summary">
+      <view class="avatar"><text>{{avatarText}}</text></view>
+      <view class="identity-copy">
+        <text class="profile-name">{{user.nickname}}</text>
+        <text class="profile-code">账号：{{user.username}} · {{user.user_code}}</text>
+      </view>
+    </view>
+
+    <view class="section edit-section">
+      <text class="section-title edit-title">基本资料</text>
+      <view class="field-group">
+        <text class="field-label">昵称</text>
+        <input class="member-input" value="{{nickname}}" bindinput="updateNickname" maxlength="40" placeholder="请输入展示昵称"></input>
+      </view>
+      <view class="field-group">
+        <text class="field-label">手机号</text>
+        <input class="member-input" value="{{phone}}" bindinput="updatePhone" maxlength="30" type="number" placeholder="可选，用于手机号登录"></input>
+      </view>
+      <button class="primary-button full-button" bindtap="saveProfile" loading="{{savingProfile}}" disabled="{{savingProfile || savingPassword}}">保存资料</button>
+    </view>
+
+    <view class="section edit-section">
+      <text class="section-title edit-title">登录安全</text>
+      <text class="section-note">修改密码后，当前登录状态会退出，需要使用新密码重新登录。</text>
+      <view class="field-group">
+        <text class="field-label">当前密码</text>
+        <input class="member-input" value="{{oldPassword}}" bindinput="updateOldPassword" maxlength="72" password="true" placeholder="请输入当前密码"></input>
+      </view>
+      <view class="field-group">
+        <text class="field-label">新密码</text>
+        <input class="member-input" value="{{newPassword}}" bindinput="updateNewPassword" maxlength="72" password="true" placeholder="至少6位"></input>
+      </view>
+      <view class="field-group">
+        <text class="field-label">确认新密码</text>
+        <input class="member-input" value="{{newPasswordConfirm}}" bindinput="updateNewPasswordConfirm" maxlength="72" password="true" placeholder="请再次输入新密码"></input>
+      </view>
+      <button class="secondary-button full-button" bindtap="changePassword" loading="{{savingPassword}}" disabled="{{savingProfile || savingPassword}}">更新密码</button>
+    </view>
+
+    <view class="section account-section">
+      <text class="section-title edit-title">账号管理</text>
+      <text class="section-note">注销后会立即退出，历史订单、积分和兑换记录仍会保留。</text>
+      <button class="danger-outline-button" bindtap="deleteAccount" disabled="{{savingProfile || savingPassword}}">注销账号</button>
+    </view>
+  </block>
+
+  <text wx:if="{{error}}" class="error-text member-error">{{error}}</text>
+</view>
