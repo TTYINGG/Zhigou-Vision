@@ -56,6 +56,8 @@ wxapp/project.private.config.json
 venv/
 env/
 node_modules/
+frontend/test-results/
+frontend/playwright-report/
 .mypy_cache/
 .ruff_cache/
 .cache/

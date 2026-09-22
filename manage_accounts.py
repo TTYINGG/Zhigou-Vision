@@ -17,7 +17,7 @@ def bootstrap(database_path):
     db.set_user_role(result['user']['id'], 'admin')
     credential_path = Path(database_path).with_name('.local-admin-' + Path(database_path).stem + '-' + username + '.txt')
     with credential_path.open('x', encoding='utf-8') as output:
-        output.write(f'智购视界本机初始化管理员\n数据库：{Path(database_path).resolve()}\n登录页面：http://127.0.0.1:5000/login\n账号：{username}\n密码：{password}\n请妥善保存，不要上传或分享此文件。\n')
+        output.write(f'智购视界本机初始化管理员\n数据库：{Path(database_path).resolve()}\n登录页面：http://127.0.0.1:5173/login\n账号：{username}\n密码：{password}\n请妥善保存，不要上传或分享此文件。\n')
     return credential_path
 
 def main():

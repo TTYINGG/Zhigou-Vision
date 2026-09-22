@@ -1,3 +1,20 @@
+# 智购视界 · Vue 3 + FastAPI
+
+当前默认网页已重构为前后端分离：Vue 3 前端、FastAPI 后端，根据普通用户、商家、管理员账号显示不同首页与导航。
+
+- **无硬件演示**：双击 `start_demo.cmd`。
+- **真实设备**：双击 `start_competition.cmd`；串口可用 `start_competition.cmd --serial-port COM5` 指定。
+- **网页入口**：http://127.0.0.1:5173 ，**接口文档**：http://127.0.0.1:8000/docs 。
+- **停止**：启动窗口按 Ctrl+C，或双击 `stop_fullstack.cmd`。
+- 首次安装：`.venv\Scripts\python.exe -m pip install -r backend/requirements.txt`，然后进入 `frontend` 执行 `npm ci`。
+- 继续使用对应数据库中的已有账号。管理员在“账号与角色”创建商家；公开注册只创建普通用户。
+
+详细架构、角色页面表、启动和迁移方法见 [前后端分离说明](docs/FrontendBackendSeparation.md)。
+
+---
+
+以下为历史 Flask 版本说明，旧端口和 PowerShell 启动方法仅用于回退，不适用于以上新版默认入口。
+
 # 智购视界 · 智能超市
 
 ## 识别商品自动加入当前账号购物车
