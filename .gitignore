@@ -31,6 +31,54 @@ htmlcov/
 *.db
 *.db.bak
 *.db-journal
+
+# Credentials and machine-specific settings (keep safe examples)
+.env
+.env.*
+!.env.example
+!.env.*.example
+device/wifi_config.py
+wxapp/project.private.config.json
+*.pem
+*.key
+
+# SQLite data, transaction files and database backups
+*.db
+*.db-*
+*.db.*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.bak
+
+# Environments, dependencies and caches
+venv/
+env/
+node_modules/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage/
+*.egg-info/
+build/
+dist/
+
+# Local runs, generated artifacts and redundant picture backups
+*.log
+*.pid
+*.pid.lock
+outputs/
+wxapp_picture_backup/
+.agents/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
 *.sqlite
 *.sqlite3
 *.log
