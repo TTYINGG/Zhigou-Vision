@@ -169,6 +169,10 @@ Page({
   goBack() { wx.switchTab({ url: "/pages/home/index" }); },
   openGuide() { wx.navigateTo({ url: "/pages/guide/index" }); },
   data: {
+    hardwareEnabled: false,
+    deviceBinding: "unbound",
+    deviceBindingText: "正在读取识别设备状态",
+    deviceBindingBusy: false,
     connected: false,
     deviceText: "设备连接中",
     portText: "",
@@ -454,6 +458,13 @@ Page({
     const portSuffix = device.connected && device.port ? ` · ${device.port}` : "";
 
     const updates = {
+      hardwareEnabled: Boolean(state.server && state.server.serial_reader && state.server.serial_reader.enabled),
+      deviceBinding: device.cart_binding || "unbound",
+      deviceBindingText: !(state.server && state.server.serial_reader && state.server.serial_reader.enabled)
+        ? "Demo 模式：通过商品目录或演示页模拟加购"
+        : device.cart_binding === "mine" ? "已绑定当前账号，识别后自动加购"
+        : device.cart_binding === "busy" ? "设备正由其他账号使用，请先释放或联系管理员"
+        : "请先连接识别购物车，再放入商品",
       connected: hardwareOnline,
       deviceText: hardwareOnline ? "设备在线" : "设备离线",
       portText: portSuffix,
@@ -487,6 +498,19 @@ Page({
     }
 
     this.setData(updates);
+  },
+
+  changeDeviceBinding() {
+    if (this.data.deviceBindingBusy) return;
+    const action = this.data.deviceBinding === "mine" ? "release" : "bind";
+    this.setData({ deviceBindingBusy: true });
+    return api.request(`/api/cart/device/${action}`, { method: "POST", data: {} })
+      .then(state => {
+        this.applyState(state);
+        wx.showToast({ title: action === "bind" ? "已连接，请重新放入商品" : "设备已释放", icon: "none" });
+      })
+      .catch(error => wx.showToast({ title: api.toUserMessage(error, "cart"), icon: "none" }))
+      .finally(() => this.setData({ deviceBindingBusy: false }));
   },
 
   formatDeviceVideoMetrics(metrics) {

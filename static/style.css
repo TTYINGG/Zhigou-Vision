@@ -1307,3 +1307,5 @@ body {
 
 .cart-navigation { display:flex; gap:24px; flex-wrap:wrap; padding:16px 24px; background:#fff; border-bottom:1px solid #dce4dc; }
 .cart-navigation a { color:#087f78; font-weight:600; text-decoration:none; }
+
+#bind-device-button[hidden], #release-device-button[hidden], #device-binding-help[hidden] { display: none !important; }

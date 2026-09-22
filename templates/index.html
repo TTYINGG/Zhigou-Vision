@@ -21,7 +21,7 @@
       </div>
       <div class="topbar-meta" aria-label="运行概览">
         <span class="meta-label">工作台</span>
-        <strong>无硬件演示</strong>
+        <strong id="hardware-mode">正在连接服务</strong>
         <span class="meta-divider" aria-hidden="true"></span>
         <span class="meta-label">版本</span>
         <strong id="server-build">等待服务</strong>
@@ -37,6 +37,11 @@
     <a href="/demo">演示首页</a><a href="/map">商品地图</a>
   </nav>
   <main>
+    <section class="status-strip" aria-label="识别购物车绑定">
+      <div><strong id="device-binding-status">正在读取识别设备状态</strong><p id="device-binding-help">绑定后，硬件识别的商品会自动加入当前账号的购物车。切换使用者前请释放设备。</p></div>
+      <button type="button" id="bind-device-button">连接识别购物车</button>
+      <button type="button" id="release-device-button" hidden>释放设备</button>
+    </section>
     <section class="status-strip" aria-labelledby="status-heading">
       <div class="status-heading">
         <p class="eyebrow">DEVICE TELEMETRY</p>

@@ -5,6 +5,20 @@ import pytest
 from database import Database
 
 
+def test_decrement_last_visual_item_with_legacy_positive_total_constraint(tmp_path):
+    db = Database(tmp_path / 'legacy-positive.db')
+    db.initialize()
+    other = db.register_user('other_shopper', '其他用户', 'Test-only-49382')['user']['id']
+    apple = db.add_vision_item('apple')['product']['id']
+    db.add_vision_item('apple', user_id=other)
+    with db._connect() as connection:
+        connection.execute('''CREATE TRIGGER legacy_positive_total BEFORE UPDATE ON cart_items
+            WHEN NEW.vision_quantity + NEW.qr_quantity <= 0
+            BEGIN SELECT RAISE(ABORT, 'legacy positive total'); END''')
+    assert db.decrement_vision_item(apple)['item_count'] == 0
+    assert db.get_cart(other)['item_count'] == 1
+
+
 def test_initialize_seeds_queryable_products(tmp_path):
     db = Database(tmp_path / "cart.db")
     db.initialize()

@@ -91,6 +91,48 @@ def test_no_registration_profile_or_demo_flag_escalation(store, tmp_path):
     assert other.get('/api/admin/gifts').status_code == 401
     assert other.get('/api/member/summary').status_code == 401
 
+
+def test_hardware_binding_routes_serial_to_owner_without_polling_takeover(store):
+    from types import SimpleNamespace
+    app, db, accounts = store
+    app.extensions['serial_reader'] = SimpleNamespace(status=lambda: {'enabled': True})
+    runtime = app.extensions['cart_runtime']
+    client = app.test_client()
+    user_headers = headers(accounts, 'user')
+    merchant_headers = headers(accounts, 'merchant')
+    event = {'event_id': 'hardware-first', 'label': 'apple'}
+    assert runtime.process_scan_event(event)['ignored'] is True
+    assert db.get_cart(1)['item_count'] == 0
+    assert client.post('/api/cart/device/bind').status_code == 401
+    claim = client.post('/api/cart/device/bind', json={}, headers=user_headers)
+    assert claim.status_code == 200
+    assert claim.json['device']['cart_binding'] == 'mine'
+    client.get('/api/state', headers=merchant_headers)
+    assert client.post('/api/cart/device/bind', json={}, headers=merchant_headers).status_code == 409
+    assert client.post('/api/cart/device/release', json={}, headers=merchant_headers).status_code == 409
+    runtime.process_scan_event(event)
+    runtime.process_scan_event(event)  # repeated device event must not double-add
+    assert db.get_cart(accounts['user']['user']['id'])['item_count'] == 1
+    assert db.get_cart(accounts['merchant']['user']['id'])['item_count'] == 0
+    assert db.get_cart(1)['item_count'] == 0
+    assert client.post('/api/cart/device/release', json={}, headers=user_headers).status_code == 200
+    assert runtime.process_scan_event({'event_id': 'released', 'label': 'apple'})['ignored'] is True
+    assert client.post('/api/cart/device/bind', json={}, headers=merchant_headers).status_code == 200
+    runtime.process_scan_event({'event_id': 'second-shopper', 'label': 'banana'})
+    assert db.get_cart(accounts['merchant']['user']['id'])['item_count'] == 1
+
+
+def test_demo_scan_does_not_require_hardware_or_write_other_cart(store):
+    app, db, accounts = store
+    client = app.test_client()
+    for role in ('user', 'merchant'):
+        auth = headers(accounts, role)
+        assert client.post('/api/cart/device/bind', json={}, headers=auth).json['error_code'] == 'HARDWARE_DISABLED'
+        response = client.post('/api/scan-event', json={'event_id': 'demo-' + role, 'label': 'apple'}, headers=auth)
+        assert response.status_code == 200
+        assert response.json['cart']['item_count'] == 1
+    assert db.get_cart(1)['item_count'] == 0
+
 def test_last_administrator_and_expired_session(store):
     app, db, accounts=store; admin=accounts['admin']['user']['id']
     with pytest.raises(ValueError,match='最后'): db.set_user_role(admin,'user')

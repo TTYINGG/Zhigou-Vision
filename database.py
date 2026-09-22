@@ -1831,6 +1831,7 @@ class Database:
     def decrement_vision_item(self, product_id, quantity=1, user_id=DEFAULT_USER_ID):
         self._validate_positive_quantity(quantity)
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT vision_quantity FROM cart_items WHERE user_id = ? AND product_id = ?",
                 (user_id, product_id),
@@ -1838,6 +1839,13 @@ class Database:
             if row is None or row["vision_quantity"] <= 0:
                 raise ValueError("visual cart item not found")
 
+            # Older databases enforce a positive total on every UPDATE.
+            # Delete the final unit first instead of temporarily writing zero.
+            connection.execute(
+                "DELETE FROM cart_items WHERE user_id = ? AND product_id = ? "
+                "AND qr_quantity = 0 AND vision_quantity <= ?",
+                (user_id, product_id, quantity),
+            )
             connection.execute(
                 """
                 UPDATE cart_items

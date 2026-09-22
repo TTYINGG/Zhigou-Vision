@@ -877,6 +877,8 @@ class CartRuntime:
         self.scan_events = RecentScanEvents()
         self.voice_confirmations = {}
         self._active_user_id = DEFAULT_USER_ID
+        self._device_bound = False
+        self.require_device_binding = False
         self.lock = threading.RLock()
 
     @property
@@ -897,6 +899,15 @@ class CartRuntime:
     def get_active_user_id(self):
         with self.lock:
             return self.active_user_id
+
+    def hardware_cart_ready(self):
+        if not self.require_device_binding:
+            return True
+        if self._device_bound and self.database.get_user(self._active_user_id):
+            return True
+        self._device_bound = False
+        self.message = "请在购物车页面连接识别设备，再将商品移出镜头后重新放入。"
+        return False
 
     def process_snapshot(self, items, source="serial", port=None):
         if not isinstance(items, dict):
@@ -920,6 +931,9 @@ class CartRuntime:
             self.device["last_snapshot_source"] = source
             if source == "serial":
                 self.device["error"] = None
+
+            if source == "serial" and not self.hardware_cart_ready():
+                return self._state_payload(ignored=True)
 
             if self.mode == "awaiting_clear":
                 if normalized_items:
@@ -951,6 +965,9 @@ class CartRuntime:
             self.device["last_snapshot_source"] = (
                 "scan_event" if source == "serial" else "http_scan_event"
             )
+
+            if source == "serial" and not self.hardware_cart_ready():
+                return self._state_payload(ignored=True)
 
             if self.mode == "awaiting_clear":
                 return self._state_payload(ignored=True)
@@ -1211,6 +1228,10 @@ class CartRuntime:
     def _state_payload(self, ignored=False, cart=None, user_id=None):
         user_id = user_id or self.active_user_id
         device = dict(self.device)
+        device["cart_binding"] = (
+            "mine" if self._device_bound and self._active_user_id == user_id
+            else "busy" if self._device_bound else "unbound"
+        )
         heartbeat_age = (
             self.clock() - self._last_heartbeat_monotonic
             if self._last_heartbeat_monotonic is not None
@@ -1537,6 +1558,7 @@ def create_app(
     initialize_layout_store(database)
     initialize_knowledge(database)
     runtime = CartRuntime(database)
+    runtime.require_device_binding = True
     camera_store = camera_store or CameraFrameStore()
     if video_receiver is None:
         video_receiver = WiFiVideoReceiver(
@@ -1732,6 +1754,11 @@ def create_app(
 
     @app.post("/api/auth/logout")
     def api_logout():
+        user = authenticated_user()
+        with runtime.lock:
+            if user and runtime._device_bound and runtime._active_user_id == user["id"]:
+                runtime._device_bound = False
+                runtime._active_user_id = DEFAULT_USER_ID
         token = request.headers.get("X-User-Token") or request.cookies.get("smartcart_session")
         auth = request.headers.get("Authorization", "")
         if auth.lower().startswith("bearer "): token = auth[7:].strip()
@@ -3104,7 +3131,31 @@ def create_app(
             return api_error("请指定有效用户", "INVALID_USER", 400)
         with runtime.lock:
             runtime._active_user_id = user_id
+            runtime._device_bound = True
         return jsonify({"bound_user_id": user_id})
+
+    @app.post("/api/cart/device/bind")
+    def api_claim_device():
+        user = current_user()
+        if app.extensions["serial_reader"] is None:
+            return api_error("当前为无硬件 Demo，可用模拟识别加购；连接硬件请使用真机启动器或 --hardware", "HARDWARE_DISABLED", 409)
+        with runtime.lock:
+            bound = database.get_user(runtime._active_user_id) if runtime._device_bound else None
+            if bound and bound["id"] != user["id"]:
+                return api_error("设备正由其他账号使用，请先由该账号释放，或由管理员重新分配", "DEVICE_BUSY", 409)
+            runtime._active_user_id = user["id"]
+            runtime._device_bound = True
+            return jsonify(add_server_identity(runtime.get_state()))
+
+    @app.post("/api/cart/device/release")
+    def api_release_device():
+        user = current_user()
+        with runtime.lock:
+            if runtime._device_bound and runtime._active_user_id != user["id"]:
+                return api_error("只能释放当前账号绑定的设备", "DEVICE_BUSY", 409)
+            runtime._active_user_id = DEFAULT_USER_ID
+            runtime._device_bound = False
+            return jsonify(add_server_identity(runtime.get_state()))
 
     @app.get("/api/admin/device")
     def api_admin_device():

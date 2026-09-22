@@ -15,9 +15,13 @@
     <view class="smart-flow-mark"><text>智</text></view>
     <view class="smart-flow-copy">
       <text class="smart-flow-title">{{recognitionStatusText}}</text>
-      <text class="smart-flow-note">放入商品，系统会自动识别并加入购物车</text>
+      <text class="smart-flow-note">{{deviceBindingText}}</text>
     </view>
     <text class="smart-flow-points">{{estimatedPointsText}}</text>
+  </view>
+
+  <view class="catalog-secondary-entry" wx:if="{{hardwareEnabled}}">
+    <button class="catalog-entry-button" bindtap="changeDeviceBinding" loading="{{deviceBindingBusy}}" disabled="{{deviceBindingBusy || deviceBinding === 'busy'}}">{{deviceBinding === 'mine' ? '释放识别设备' : '连接识别购物车'}}</button>
   </view>
 
   <view class="system-status-line" hidden="true">

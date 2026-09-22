@@ -433,6 +433,14 @@ function renderCamera(camera = {}) {
 function renderState(state) {
   lastState = state;
   const device = state.device || {};
+  const hardware = Boolean(state.server?.serial_reader?.enabled);
+  const binding = device.cart_binding || "unbound";
+  byId("hardware-mode").textContent = hardware ? "真机识别" : "Demo 模拟识别";
+  byId("device-binding-help").hidden = !hardware;
+  byId("device-binding-status").textContent = !hardware ? "无硬件 Demo：通过下方模拟器或商品目录加入当前账号购物车" : binding === "mine" ? "已绑定当前账号，识别后自动加购" : binding === "busy" ? "设备由其他账号使用，请先释放或联系管理员" : "尚未绑定：请连接识别购物车";
+  byId("bind-device-button").hidden = !hardware || binding === "mine";
+  byId("bind-device-button").disabled = binding === "busy";
+  byId("release-device-button").hidden = !hardware || binding !== "mine";
   const connected = Boolean(device.connected);
   const simulatorOnly = !connected && device.last_snapshot_source === "http";
   const awaitingClear = state.mode === "awaiting_clear";
@@ -466,6 +474,8 @@ function renderState(state) {
     : [];
   const sourceLabel = device.last_snapshot_source === "http"
     ? "模拟器快照"
+    : device.last_snapshot_source === "http_scan_event" ? "模拟识别事件"
+    : device.last_snapshot_source === "scan_event" ? "CanMV 串口识别事件"
     : device.last_snapshot_source === "serial"
       ? "CanMV 串口快照"
       : "暂无快照";
@@ -910,6 +920,16 @@ function bindPaymentActions() {
 }
 
 function bindActions() {
+  for (const [id, action] of [["bind-device-button", "bind"], ["release-device-button", "release"]]) {
+    byId(id).addEventListener("click", async () => {
+      byId(id).disabled = true;
+      try {
+        renderState(await requestJson(`/api/cart/device/${action}`, {method: "POST", body: "{}"}));
+        showToast(action === "bind" ? "已连接，请将商品移出镜头后重新放入" : "设备已释放");
+      } catch (error) { showToast(error.message); }
+      finally { byId(id).disabled = false; }
+    });
+  }
   byId("checkout-button").addEventListener("click", () => void checkout());
   byId("clear-button").addEventListener("click", () => void clearCart());
   byId("send-empty-snapshot").addEventListener("click", () => {
