@@ -31,16 +31,19 @@ function imageError(event) {
 }
 async function load() {
   try {
-    const data = await api("/state");
+    const [data, video] = await Promise.all([
+      api("/state"), api("/video/status").catch(() => null),
+    ]);
     if (alive) {
       state.value = data;
       error.value = "";
       const ownsDevice = data.device?.cart_binding === "mine";
-      const wifi = data.video?.connected && data.video?.available
-        && !data.video?.stale && data.video?.stage === "streaming";
+      const wifi = video?.connected && video?.available
+        && !video?.stale && video?.stage === "streaming";
       const usb = data.camera?.available && !data.camera?.stale;
       const nextFrame = ownsDevice && wifi
-        ? `/api/video/frame?sequence=${data.video.sequence}&t=${Date.now()}`
+        ? (frameSource.value === "WiFi 实时画面" && frame.value && !frameError.value
+          ? frame.value : `/api/video/stream?t=${Date.now()}`)
         : ownsDevice && usb
           ? `/api/camera/frame?sequence=${data.camera.sequence}&t=${Date.now()}`
           : "";

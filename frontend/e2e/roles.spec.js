@@ -395,3 +395,33 @@ test("mobile navigation and page search are usable", async ({ page }) => {
     ),
   ).toBeTruthy();
 });
+
+
+test("shopping cart uses live WiFi status, keeps its stream open and falls back to USB", async ({ page }) => {
+  await login(page, "user");
+  let wifi = true, busy = false, streamRequests = 0;
+  await page.route("**/api/state", route => route.fulfill({ json: {
+    device: { connected: true, cart_binding: busy ? "busy" : "mine" },
+    camera: { available: true, stale: false, sequence: 7 },
+    // /state provides configuration, not receiver status.
+    video: { transport: "wifi", stream: "/api/video/stream", fallback: "/api/camera/frame" },
+    cart: { items: [], item_count: 0, total_cents: 0 },
+  } }));
+  await page.route("**/api/video/status", route => route.fulfill({ json: {
+    connected: wifi, available: true, stale: !wifi, stage: wifi ? "streaming" : "disconnected", sequence: 42,
+  } }));
+  const body = readFileSync(fileURLToPath(new URL("../public/images/products/product_1.webp", import.meta.url)));
+  await page.route("**/api/video/stream*", route => { streamRequests++; return route.fulfill({ contentType: "image/webp", body }); });
+  await page.route("**/api/camera/frame*", route => route.fulfill({ contentType: "image/webp", body }));
+  await page.goto("/shop/cart");
+  const preview = page.getByAltText("购物车设备画面");
+  await expect(preview).toHaveAttribute("src", /\/api\/video\/stream/);
+  await expect.poll(() => preview.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  await page.waitForResponse(response => response.url().endsWith("/api/state"));
+  expect(streamRequests).toBe(1);
+  wifi = false;
+  await expect(preview).toHaveAttribute("src", /\/api\/camera\/frame/, { timeout: 10000 });
+  busy = true;
+  await expect(preview).toHaveCount(0, { timeout: 10000 });
+  await expect(page.getByText("设备正在其他端使用")).toBeVisible();
+});
