@@ -61,7 +61,14 @@ async function change(path, confirmation) {
 }
 let checkoutToken = null;
 async function checkout() {
-  if (!await confirmAction("确认以当前购物车创建待支付订单？", { title: "结算商品", confirmText: "确认结算" })) return;
+  if (!await confirmAction("确认以当前购物车创建待支付订单？", {
+    title: "结算商品", confirmText: "确认结算",
+    details: [
+      { label: "商品数量", value: `${state.value?.cart?.item_count || 0} 件` },
+      { label: "当前合计", value: money(state.value?.cart?.total_cents) },
+      { label: "订单状态", value: "创建后待支付" },
+    ],
+  })) return;
   busy.value = true;
   checkoutToken ||= crypto.randomUUID();
   const result = await act(

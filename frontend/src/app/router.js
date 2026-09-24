@@ -78,7 +78,7 @@ router.beforeEach(async (to) => {
     return homeFor(session.user.role);
 });
 router.afterEach((to) => {
-  document.title = `${to.meta.title || "登录"} · 智购视界`;
+  document.title = `${to.query.operation ? "操作确认" : to.meta.title || "登录"} · 智购视界`;
 });
 window.addEventListener("session-expired", () =>
   router.replace({
