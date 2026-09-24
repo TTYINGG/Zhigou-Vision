@@ -1,7 +1,9 @@
 <script setup>
+import { useConfirm } from "@/shared/confirmation";
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { post, act } from "@/shared/api";
+const confirmAction = useConfirm();
 const emit = defineEmits(["changed"]),
   text = ref(""),
   reply = ref(""),
@@ -14,7 +16,7 @@ async function ask() {
     "",
   );
   if (result?.confirmation_required) {
-    const confirmed = confirm(result.text);
+    const confirmed = await confirmAction(result.text, { title: "购物助手 · 操作确认" });
     result = await act(
       () =>
         post("/voice/command", {

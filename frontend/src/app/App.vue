@@ -1,8 +1,10 @@
 <script setup>
 import { notice } from "@/shared/api";
+import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
 </script>
 <template>
   <RouterView />
+  <ConfirmDialog />
   <div
     v-if="notice.text"
     class="toast"

@@ -1,8 +1,10 @@
 <script setup>
+import { useConfirm } from "@/shared/confirmation";
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { api, post, session, act } from "@/shared/api";
 import { roles } from "@/app/navigation";
+const confirmAction = useConfirm();
 const router = useRouter(),
   form = ref({
     nickname: session.user.nickname,
@@ -33,7 +35,7 @@ async function changePassword() {
   busy.value = false;
 }
 async function deactivate() {
-  if (!confirm("确认注销当前账号？注销后无法再登录，历史订单将保留。")) return;
+  if (!await confirmAction("确认注销当前账号？注销后无法再登录，历史订单将保留。", { title: "注销账号", confirmText: "确认注销", danger: true })) return;
   busy.value = true;
   const data = await act(
     () => api("/auth/account", { method: "DELETE" }),

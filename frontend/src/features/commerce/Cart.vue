@@ -1,9 +1,11 @@
 <script setup>
+import { useConfirm } from "@/shared/confirmation";
 import { computed, ref, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import { api, post, act, money } from "@/shared/api";
 import { productImage, fallbackImage } from "@/shared/assets";
 import ShoppingAssistant from "@/shared/components/ShoppingAssistant.vue";
+const confirmAction = useConfirm();
 const state = ref(null),
   error = ref(""),
   busy = ref(false),
@@ -51,7 +53,7 @@ async function load() {
   }
 }
 async function change(path, confirmation) {
-  if (confirmation && !confirm(confirmation)) return;
+  if (confirmation && !await confirmAction(confirmation, { title: path === "/cart/clear" ? "清空购物车" : "移除商品", confirmText: path === "/cart/clear" ? "确认清空" : "确认移除", danger: true })) return;
   busy.value = true;
   const data = await act(() => post(path));
   if (data) await load();
@@ -59,7 +61,7 @@ async function change(path, confirmation) {
 }
 let checkoutToken = null;
 async function checkout() {
-  if (!confirm("确认以当前购物车创建待支付订单？")) return;
+  if (!await confirmAction("确认以当前购物车创建待支付订单？", { title: "结算商品", confirmText: "确认结算" })) return;
   busy.value = true;
   checkoutToken ||= crypto.randomUUID();
   const result = await act(

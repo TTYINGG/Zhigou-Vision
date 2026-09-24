@@ -1,10 +1,12 @@
 <script setup>
+import { useConfirm } from "@/shared/confirmation";
 import { computed, ref, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { api, post, act, session } from "@/shared/api";
 import { roles } from "@/app/navigation";
 import { management } from "@/features/store/management";
 import DataTable from "@/shared/components/DataTable.vue";
+const confirmAction = useConfirm();
 const key = useRoute().path.split("/").pop(),
   config = management[key],
   data = ref(null),
@@ -139,8 +141,9 @@ async function save() {
 }
 async function toggle(row) {
   if (
-    !confirm(
+    !await confirmAction(
       `确认${row.active ? "停用" : "启用"}「${row.name || row.nickname}」？`,
+      { title: row.active ? "停用确认" : "启用确认", confirmText: row.active ? "确认停用" : "确认启用", danger: !!row.active },
     )
   )
     return;
@@ -160,7 +163,7 @@ async function toggle(row) {
   busy.value = false;
 }
 async function remove(row) {
-  if (!confirm(`确认删除资料「${row.title}」？`)) return;
+  if (!await confirmAction(`确认删除资料「${row.title}」？`, { title: "删除资料", confirmText: "确认删除", danger: true })) return;
   busy.value = true;
   const result = await act(() =>
     api(`${config.endpoint}/${row.id}`, { method: "DELETE" }),

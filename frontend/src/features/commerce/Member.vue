@@ -1,8 +1,10 @@
 <script setup>
+import { useConfirm } from "@/shared/confirmation";
 import { ref, onMounted } from "vue";
 import { api, post, act } from "@/shared/api";
 import { rewardImage, fallbackImage } from "@/shared/assets";
 import DataTable from "@/shared/components/DataTable.vue";
+const confirmAction = useConfirm();
 const data = ref(null),
   error = ref(""),
   busy = ref(false);
@@ -15,7 +17,7 @@ async function load() {
   }
 }
 async function redeem(gift) {
-  if (!confirm(`使用 ${gift.points_cost} 积分兑换「${gift.name}」？`)) return;
+  if (!await confirmAction(`使用 ${gift.points_cost} 积分兑换「${gift.name}」？`, { title: "积分兑换", confirmText: "确认兑换" })) return;
   busy.value = true;
   const result = await act(
     () => post("/member/redeem", { gift_id: gift.id }),

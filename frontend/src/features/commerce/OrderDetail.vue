@@ -1,8 +1,10 @@
 <script setup>
+import { useConfirm } from "@/shared/confirmation";
 import { ref, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { api, post, act, money } from "@/shared/api";
 import DataTable from "@/shared/components/DataTable.vue";
+const confirmAction = useConfirm();
 const route = useRoute(),
   staff = route.path.startsWith("/manage"),
   order = ref(null),
@@ -29,10 +31,11 @@ async function load() {
 }
 async function update(action) {
   if (
-    !confirm(
+    !await confirmAction(
       action === "pay"
         ? "确认模拟支付？不会产生真实扣款。"
         : "确认取消此待支付订单？",
+      { title: action === "pay" ? "模拟支付" : "取消订单", confirmText: action === "pay" ? "确认支付" : "确认取消订单", danger: action !== "pay" },
     )
   )
     return;

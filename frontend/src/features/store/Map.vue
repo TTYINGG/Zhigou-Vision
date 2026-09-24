@@ -1,8 +1,10 @@
 <script setup>
+import { useConfirm } from "@/shared/confirmation";
 import { computed, ref, onMounted, onUnmounted, watch } from "vue";
 import { useRoute, onBeforeRouteLeave } from "vue-router";
 import { api, notify } from "@/shared/api";
 import StoreModel from "@/shared/components/StoreModel.vue";
+const confirmAction = useConfirm();
 const view = ref("3d"),
   level = ref(null);
 const moduleName = ref(""),
@@ -87,7 +89,7 @@ async function load(force = false) {
   if (
     dirty.value &&
     !force &&
-    !confirm("重新载入将放弃未保存的地图修改，是否继续？")
+    !await confirmAction("重新载入将放弃未保存的地图修改，是否继续？", { title: "重新载入地图", confirmText: "放弃修改并载入", danger: true })
   )
     return;
   try {
@@ -137,8 +139,8 @@ function addObject(preset = palette.find((item) => item.group === kind.value)) {
   selected.value = o.id;
   view.value = "2d";
 }
-function removeObject() {
-  if (!confirm("确认移除选中物体？关联商品的货架需先在商品管理中迁移商品。"))
+async function removeObject() {
+  if (!await confirmAction("确认移除选中物体？关联商品的货架需先在商品管理中迁移商品。", { title: "移除物体", confirmText: "确认移除", danger: true }))
     return;
   for (const k of ["shelves", "walls", "fixtures"])
     layout.value[k] = layout.value[k].filter((o) => o.id !== selected.value);
@@ -155,12 +157,12 @@ function addFloor() {
   floorId.value = id;
   selected.value = "";
 }
-function removeFloor() {
+async function removeFloor() {
   if (layout.value.floors.length === 1) {
     notify("至少保留一个楼层", true);
     return;
   }
-  if (!confirm("确认删除当前楼层及其物体？关联商品的货架会由服务器校验。"))
+  if (!await confirmAction("确认删除当前楼层及其物体？关联商品的货架会由服务器校验。", { title: "删除楼层", confirmText: "确认删除", danger: true }))
     return;
   const id = floorId.value;
   layout.value.floors = layout.value.floors.filter((f) => f.id !== id);
@@ -235,8 +237,8 @@ function applyModule() {
   selected.value = "";
   notify("已创建模板楼层，请关联商品并保存地图修改");
 }
-function removeModule() {
-  if (!moduleId.value || !confirm("确认删除此布局模板？已创建的楼层不受影响。"))
+async function removeModule() {
+  if (!moduleId.value || !await confirmAction("确认删除此布局模板？已创建的楼层不受影响。", { title: "删除布局模板", confirmText: "确认删除", danger: true }))
     return;
   layout.value.modules = layout.value.modules.filter(
     (m) => m.id !== moduleId.value,
@@ -250,7 +252,7 @@ function beforeUnload(e) {
   }
 }
 onBeforeRouteLeave(
-  () => !dirty.value || confirm("地图有未保存修改，确认离开？"),
+  async () => !dirty.value || await confirmAction("地图有未保存修改，确认离开？", { title: "离开地图编辑", confirmText: "放弃修改并离开", danger: true }),
 );
 onMounted(() => {
   load();
