@@ -27,6 +27,7 @@ for (let id = 1; id <= 32; id += 1) {
 }
 
 const assetMap = DEFAULT_ASSET_MAP;
+const api = require("./api");
 
 function pathFor(group, id, fallback) {
   const table = assetMap[group] || {};
@@ -34,7 +35,11 @@ function pathFor(group, id, fallback) {
   return path ? `../../${path}` : `../../${assetMap.placeholders[fallback]}`;
 }
 
-function productImage(id) {
+function productImage(product) {
+  const id = product && typeof product === "object" ? (product.product_id || product.id) : product;
+  const imageUrl = product && typeof product === "object" ? product.image_url : "";
+  if (imageUrl && /^https?:\/\//i.test(imageUrl)) return imageUrl;
+  if (imageUrl && imageUrl.startsWith("/") && api.getBaseUrl()) return api.buildUrl(imageUrl);
   return pathFor("products", id, "product");
 }
 
@@ -43,7 +48,7 @@ function rewardImage(id) {
 }
 
 function withProductImage(item) {
-  return item ? { ...item, image_url: productImage(item.product_id || item.id) } : item;
+  return item ? { ...item, image_url: productImage(item) } : item;
 }
 
 function withRewardImage(item) {

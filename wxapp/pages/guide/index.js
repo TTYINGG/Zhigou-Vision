@@ -1,5 +1,6 @@
 const api = require("../../utils/api");
 const service = require("../../utils/supermarket");
+const assets = require("../../utils/assets");
 
 Page({
   data: { purpose: "", loading: false, error: "", plan: null, foundCount: 0 },
@@ -11,7 +12,7 @@ Page({
     if (!this.data.purpose.trim()) { this.setData({ error: "请先描述这次购物的目的" }); return; }
     this.setData({ loading: true, error: "", plan: null, foundCount: 0 });
     service.plan(this.data.purpose.trim()).then(plan => {
-      plan.items = (plan.items || []).map(item => ({ ...item, found: false }));
+      plan.items = (plan.items || []).map(item => ({ ...item, found: false, imageDisplay: assets.productImage(item) }));
       this.setData({ plan });
     }).catch(error => {
       this.setData({ error: api.toUserMessage(error) });
@@ -26,5 +27,15 @@ Page({
   },
   openSettings() { wx.navigateTo({ url: "/pages/settings/index" }); },
   openMap(event) { wx.navigateTo({ url: `/pages/store-map/index?product_id=${encodeURIComponent(event.currentTarget.dataset.id)}` }); },
+  addProduct(event) {
+    const id = Number(event.currentTarget.dataset.id);
+    if (!id) return;
+    api.request(`/api/cart/items/${id}/add`, { method: "POST", data: {} })
+      .then(() => wx.showToast({ title: "已加入购物车", icon: "success" }))
+      .catch(error => {
+        if (api.isAuthError(error)) return api.openMemberCenter();
+        wx.showToast({ title: api.toUserMessage(error, "cart"), icon: "none" });
+      });
+  },
   openCart() { wx.switchTab({ url: "/pages/cart/index" }); },
 });

@@ -13,9 +13,9 @@
       value="{{apiBaseUrl}}"
       bindinput="updateAddress"
       type="text"
-      placeholder="http://192.168.1.8:5000"
+      placeholder="http://192.168.1.8:8000"
     ></input>
-    <text class="field-note">手机、K230 与后端电脑需处于同一局域网</text>
+    <text class="field-note">开发工具可用本机地址；真机请填电脑局域网 IP，手机与电脑需在同一网络。正式发布请配置 HTTPS 合法域名。</text>
 
     <view class="settings-actions">
       <button class="secondary-button" bindtap="saveAddress">保存地址</button>
@@ -65,23 +65,28 @@
     <view class="status-grid">
       <view>
         <text class="fact-label">当前状态</text>
-        <text class="fact-value status-chip">{{videoStageText}}</text>
+        <text class="fact-value status-chip">{{wifiVideoStageText}}</text>
       </view>
       <view>
         <text class="fact-label">实际帧率</text>
-        <text class="fact-value measuredFps">{{measuredFps}}</text>
+        <text class="fact-value measuredFps">{{wifiMeasuredFps}}</text>
       </view>
     </view>
   </view>
 
   <view class="section connection-facts">
     <text class="group-title detail-title">设备详情</text>
+    <text class="field-note">硬件通过 USB 接到电脑即可传输画面，无需配置硬件 WiFi。手机仍需能访问电脑上的服务器。</text>
+    <view wx:if="{{needsLogin}}"><text class="field-note">当前尚未登录或登录已失效。登录后进入购物车，点击连接设备查看画面；若 Web 正在使用，请先在 Web 释放设备。</text></view>
+    <button wx:if="{{needsLogin}}" class="secondary-button" bindtap="openLogin">前往登录</button>
     <view><text class="fact-label">USB 连接</text><text class="fact-value">{{deviceStatusText}}</text></view>
     <view><text class="fact-label">COM 端口</text><text class="fact-value">{{portText}}</text></view>
+    <text wx:if="{{deviceErrorText}}" class="field-note error-text">{{deviceErrorText}}</text>
     <view><text class="fact-label">WiFi 地址</text><text class="fact-value">{{wifiIpText}}</text></view>
     <view><text class="fact-label">视频状态</text><text class="fact-value">{{videoStageText}}</text></view>
     <view><text class="fact-label">画面分辨率</text><text class="fact-value">{{resolutionText}}</text></view>
     <view><text class="fact-label">JPEG 大小</text><text class="fact-value">{{frameSizeText}}</text></view>
+    <view><text class="fact-label">实际帧率</text><text class="fact-value">{{measuredFps}}</text></view>
     <view><text class="fact-label">丢帧统计</text><text class="fact-value">{{droppedFramesText}}</text></view>
     <view><text class="fact-label">协议错误</text><text class="fact-value">{{protocolErrorsText}}</text></view>
     <view><text class="fact-label">服务器地址</text><text class="fact-value">{{savedUrl || '未设置'}}</text></view>

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from voice_services import (
+from zhigou.infrastructure.voice_services import (
     BaiduVoiceService,
     VoiceServiceConfigurationError,
     VoiceServiceRequestError,

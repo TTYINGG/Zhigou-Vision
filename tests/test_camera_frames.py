@@ -1,6 +1,6 @@
 import pytest
 
-from camera_frames import (
+from zhigou.infrastructure.camera_frames import (
     MAX_CAMERA_FRAME_BYTES,
     CameraFrameError,
     CameraFrameStore,

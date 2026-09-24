@@ -1,9 +1,8 @@
-from database import Database
-from demo_data import enrich_demo_catalog
-from knowledge_base import initialize_knowledge, list_documents, delete_document, retrieve
-from store_map import initialize_layout_store, get_saved_layout, locate_product, save_layout
-from tests.authenticated_app import create_app
-from shopping_guide import build_shopping_plan
+from zhigou.infrastructure.database import Database
+from zhigou.domain.demo_data import enrich_demo_catalog
+from zhigou.domain.knowledge_base import initialize_knowledge, list_documents, delete_document, retrieve
+from zhigou.domain.store_map import initialize_layout_store, get_saved_layout, locate_product, save_layout
+from zhigou.domain.shopping_guide import build_shopping_plan
 
 
 def database(tmp_path):
@@ -16,6 +15,8 @@ def database(tmp_path):
 def test_demo_maps_entire_catalog_and_preserves_edits(tmp_path):
     db = database(tmp_path)
     assert enrich_demo_catalog(db)['remaining'] == []
+    assert len(db.list_store_shelves()) == 8
+    assert all(product['shelf_id'] for product in db.list_admin_products())
     layout, revision = get_saved_layout(db)
     assert all(locate_product(p, layout)['map_status'] == 'located' for p in db.list_admin_products())
     apple = db.get_product_by_label('apple')
@@ -47,18 +48,6 @@ def test_knowledge_upgrade_retains_deleted_and_custom_documents(tmp_path):
     delete_document(db, hit['document_id'])
     initialize_knowledge(db)
     assert len(list_documents(db)) == 19
-
-
-def test_demo_home_and_cart_navigation(tmp_path):
-    app = create_app(tmp_path / 'api.db', start_serial=False, start_video=False)
-    enrich_demo_catalog(app.extensions['cart_runtime'].database)
-    client = app.test_client()
-    page = client.get('/demo')
-    assert page.status_code == 200
-    assert '37/37' in page.text
-    assert '20 篇知识资料' in page.text
-    assert 'cart-back' in client.get('/').text
-    assert client.get('/static/demo.js').status_code == 200
 
 
 def test_new_scenarios_do_not_pull_weakly_related_products(tmp_path):

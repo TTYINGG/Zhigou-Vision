@@ -22,12 +22,12 @@ function decorateProducts(products, cart) {
     ((cart && cart.items) || []).map((item) => [item.product_id, Number(item.quantity || 0)]),
   );
   return (products || [])
-    .filter((product) => product.active !== false && product.recognition_mode === "vision")
+    .filter((product) => product.active !== false)
     .map((product) => ({
       ...product,
       category: categoryFor(product),
       price_display: money(product.price_cents),
-      image_url: assets.productImage(product.id),
+      image_url: assets.productImage(product),
       quantity: quantities.get(product.id) || 0,
     }));
 }
@@ -52,13 +52,18 @@ Page({
   onPullDownRefresh() {
     this.loadCatalog().finally(() => wx.stopPullDownRefresh());
   },
+  openSettings() { wx.navigateTo({ url: "/pages/settings/index" }); },
+  openProductMap(event) {
+    const productId = Number(event.currentTarget.dataset.id);
+    if (productId > 0) wx.navigateTo({ url: `/pages/store-map/index?product_id=${productId}` });
+  },
 
   loadCatalog() {
     if (this.data.mutationBusy) return Promise.resolve();
     this.setData({ loading: true, error: "" });
     return Promise.all([
       api.request("/api/products"),
-      api.request("/api/state"),
+      api.request("/api/state").catch(() => null),
     ])
       .then(([catalog, state]) => {
         const cart = state && state.cart ? state.cart : { items: [], item_count: 0 };
@@ -121,13 +126,9 @@ Page({
 
     this.setData({ mutationBusy: true, error: "" });
     const request = delta > 0
-      ? api.request("/api/scan-event", {
+      ? api.request(`/api/cart/items/${productId}/add`, {
         method: "POST",
-        data: {
-          label: product.recognition_label,
-          event_id: `catalog-${Date.now()}-${productId}-${Math.random().toString(36).slice(2, 8)}`,
-          confidence: 1,
-        },
+        data: {},
       })
       : api.request(`/api/cart/items/${productId}/decrement`, {
         method: "POST",
@@ -141,6 +142,10 @@ Page({
         duration: 700,
       }))
       .catch((error) => {
+        if (api.isAuthError(error)) {
+          api.openMemberCenter();
+          return;
+        }
         const message = api.toUserMessage(error, "cart");
         this.setData({ error: message });
         wx.showToast({ title: message, icon: "none" });

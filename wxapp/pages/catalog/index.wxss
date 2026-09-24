@@ -31,5 +31,9 @@
 .category-tab { border-radius: 12rpx; background: rgba(255,255,255,.8); }
 .category-tab.is-active { box-shadow: 0 7rpx 16rpx rgba(8,127,120,.13); }
 .catalog-card { padding: 16rpx; border-color: rgba(190,211,207,.86); border-radius: 16rpx; background: rgba(255,255,255,.88); box-shadow: 0 10rpx 24rpx rgba(29,55,51,.045); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.catalog-location { display:flex; justify-content:space-between; gap:8rpx; margin-top:9rpx; color:#3b785c; font-size:20rpx; }
+.catalog-location text:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.catalog-location text:last-child { flex-shrink:0; font-weight:700; }
+.catalog-recovery { display:flex; justify-content:center; gap:14rpx; margin-top:20rpx; }
 .catalog-image { height: 238rpx; border-radius: 12rpx; background: #f5f8f7; }
 .quantity-button { border-radius: 10rpx; transition: transform 120ms ease, background-color 120ms ease; }

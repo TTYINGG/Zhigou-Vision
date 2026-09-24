@@ -3,9 +3,8 @@ import json
 
 import pytest
 
-from tests.authenticated_app import create_app
-from database import Database
-from store_map import build_store_map, load_layout, locate_product
+from zhigou.infrastructure.database import Database
+from zhigou.domain.store_map import build_store_map, load_layout, locate_product
 
 
 def test_product_location_matches_zone_and_shelf_and_bottom_up_level():
@@ -40,27 +39,6 @@ def test_invalid_layout_rejected(tmp_path, change):
     path = tmp_path / "layout.json"
     path.write_text(json.dumps(layout), encoding="utf-8")
     with pytest.raises(ValueError): load_layout(path)
-
-
-def test_admin_position_edits_update_map_without_changing_cart(tmp_path):
-    path = tmp_path / "map.db"
-    app = create_app(path, require_user_auth=True)
-    client = app.test_client()
-    database = Database(path)
-    apple = database.get_product_by_label("apple")
-    database.sync_cart_snapshot({"apple": 1})
-    response = client.put(f"/api/admin/products/{apple['id']}", json={"zone": "演示饮料区", "shelf": "C-01货架", "level": "第3层"})
-    assert response.status_code == 200
-    payload = client.get("/api/store-map").get_json()
-    product = next(item for item in payload["products"] if item["id"] == apple["id"])
-    assert product["map_shelf_id"] == "drink-c01"
-    assert product["map_level"] == 3
-    assert product["price_cents"] == apple["price_cents"]
-    assert database.get_cart()["item_count"] == 1
-    database.set_product_active(apple["id"], False)
-    assert apple["id"] not in [item["id"] for item in client.get("/api/store-map").get_json()["products"]]
-    assert client.get("/map").status_code == 200
-    assert client.get("/assets/store-model.js").status_code == 200
 
 
 def test_missing_product_position_not_guessed(tmp_path):

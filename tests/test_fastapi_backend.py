@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from backend.api import create_app
+from zhigou.api.app import create_app
 
 
 @pytest.fixture

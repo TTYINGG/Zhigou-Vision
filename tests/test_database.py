@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from database import Database
+from zhigou.infrastructure.database import Database
 
 
 def test_decrement_last_visual_item_with_legacy_positive_total_constraint(tmp_path):
@@ -346,7 +346,7 @@ def test_initialize_migrates_v1_cart_and_preserves_orders(tmp_path):
     assert cart["items"][0]["qr_quantity"] == 0
     assert db.list_orders(10)[0]["order_number"] == "SC-LEGACY"
     with sqlite3.connect(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
 
 
 def test_initialize_migrates_legacy_orders_to_paid_payment_state(tmp_path):
@@ -363,7 +363,7 @@ def test_initialize_migrates_legacy_orders_to_paid_payment_state(tmp_path):
     assert order["paid_at"] is None
     assert order["payment_number"] is None
     with sqlite3.connect(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
 
 
 def test_initialize_repairs_a_partially_upgraded_v1_cart_schema(tmp_path):
@@ -384,7 +384,7 @@ def test_initialize_repairs_a_partially_upgraded_v1_cart_schema(tmp_path):
     assert cart["items"][0]["vision_quantity"] == 2
     assert cart["items"][0]["qr_quantity"] == 0
     with sqlite3.connect(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
 
 
 def test_visual_snapshot_does_not_delete_qr_quantity(tmp_path):

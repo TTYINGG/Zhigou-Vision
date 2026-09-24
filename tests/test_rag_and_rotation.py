@@ -3,12 +3,11 @@ import json
 
 import pytest
 
-from tests.authenticated_app import create_app
-from database import Database
-from deepseek_service import DeepSeekService
-from knowledge_base import initialize_knowledge, list_documents, save_document, delete_document, retrieve
-from shopping_guide import build_shopping_plan
-from store_map import load_layout, validate_layout, initialize_layout_store, save_layout, get_saved_layout
+from zhigou.infrastructure.database import Database
+from zhigou.infrastructure.deepseek_service import DeepSeekService
+from zhigou.domain.knowledge_base import initialize_knowledge, list_documents, save_document, delete_document, retrieve
+from zhigou.domain.shopping_guide import build_shopping_plan
+from zhigou.domain.store_map import load_layout, validate_layout, initialize_layout_store, save_layout, get_saved_layout
 
 
 @pytest.fixture
@@ -71,19 +70,6 @@ def test_model_receives_evidence_and_cannot_override_exclusion(db):
     plan = build_shopping_plan('赶早八，不要香蕉', products, service, list_documents(db))
     assert json.loads(captured[0]['messages'][1]['content'])['knowledge']
     assert plan['items'] == []
-
-
-def test_knowledge_crud_routes_and_demo(tmp_path):
-    client = create_app(tmp_path / 'api.db').test_client()
-    assert client.get('/demo/rag').status_code == 200
-    assert client.post('/api/shopping/plan', json={'purpose':'早餐','use_knowledge':'false'}).status_code == 400
-    result = client.post('/api/admin/knowledge', json={'title': '测试资料', 'content': '自定义需求苹果', 'source': '测试'})
-    assert result.status_code == 200
-    doc_id = result.json['id']
-    assert client.put(f'/api/admin/knowledge/{doc_id}', json={'title': '', 'content': 'x'}).status_code == 400
-    assert client.delete(f'/api/admin/knowledge/{doc_id}').status_code == 200
-    assert client.delete(f'/api/admin/knowledge/{doc_id}').status_code == 404
-    assert client.post('/api/shopping/plan', json={'purpose': '早八', 'use_knowledge': False}).json['rag']['enabled'] is False
 
 
 def test_rotation_uses_rotated_corners_and_persists(db):

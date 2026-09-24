@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const Tools=require('../wxapp/utils/layout-tools'),StoreModel=require('../wxapp/utils/store-model');
-const layout=JSON.parse(fs.readFileSync(path.join(__dirname,'../store_layout.json'),'utf8'));
+const layout=JSON.parse(fs.readFileSync(path.join(__dirname,'../backend/src/zhigou/resources/store_layout.json'),'utf8'));
 layout.floors=[{id:'floor-1',name:'一楼',width:20,depth:16},{id:'upper',name:'二楼',width:40,depth:40}];layout.walls=[];layout.modules=[];
 layout.shelves.forEach(s=>{s.floor_id='floor-1';s.rotation=0;});
 const captured=Tools.capture(layout,'floor-1','零售区组合');

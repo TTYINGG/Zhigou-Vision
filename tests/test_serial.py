@@ -1,10 +1,9 @@
-import app as app_module
+import zhigou.application.runtime as app_module
 import threading
 import pytest
 
-from app import (
+from zhigou.application.runtime import (
     SerialSnapshotReader,
-    create_app,
     parse_heartbeat_line,
     parse_qr_event_line,
     parse_scan_event_line,
@@ -12,7 +11,7 @@ from app import (
     parse_wifi_status_line,
     serial,
 )
-from camera_frames import CameraFrameStore, frame_checksum
+from zhigou.infrastructure.camera_frames import CameraFrameStore, frame_checksum
 
 
 @pytest.fixture(autouse=True)
@@ -313,7 +312,7 @@ def test_explicit_serial_port_has_priority():
 
 def test_auto_serial_ports_are_sorted(monkeypatch):
     monkeypatch.setattr(
-        "app.list_ports.comports",
+        "zhigou.application.runtime.list_ports.comports",
         lambda: [type("Port", (), {"device": "COM7"})(), type("Port", (), {"device": "COM3"})()],
     )
     reader = SerialSnapshotReader(FakeRuntime())
@@ -888,197 +887,3 @@ def test_corrupt_binary_frame_closes_connection_before_parsing_more_lines():
         assert runtime.snapshots == []
     finally:
         reader.stop()
-
-
-def test_create_app_starts_serial_reader_from_environment(monkeypatch, tmp_path):
-    captured = {}
-
-    class FakeReader:
-        def __init__(
-            self,
-            runtime,
-            port=None,
-            baudrate=115200,
-            reconnect_delay=2.0,
-            serial_factory=None,
-            list_ports_provider=None,
-            camera_store=None,
-        ):
-            captured["runtime"] = runtime
-            captured["port"] = port
-            captured["baudrate"] = baudrate
-            captured["reconnect_delay"] = reconnect_delay
-            captured["serial_factory"] = serial_factory
-            captured["list_ports_provider"] = list_ports_provider
-            captured["camera_store"] = camera_store
-
-        def start(self):
-            captured["started"] = captured.get("started", 0) + 1
-
-        def stop(self):
-            captured["stopped"] = captured.get("stopped", 0) + 1
-
-    monkeypatch.setenv("SERIAL_PORT", "COM12")
-    monkeypatch.setenv("SERIAL_BAUDRATE", "57600")
-    monkeypatch.setattr("app.SerialSnapshotReader", FakeReader)
-
-    app = create_app(tmp_path / "cart.db", start_serial=True)
-
-    assert captured["runtime"] is app.extensions["cart_runtime"]
-    assert captured["port"] == "COM12"
-    assert captured["baudrate"] == 57600
-    assert captured["camera_store"] is app.extensions["camera_store"]
-    assert captured["started"] == 1
-    assert isinstance(app.extensions["serial_reader"], FakeReader)
-
-
-def test_create_app_replaces_prior_active_serial_reader(monkeypatch, tmp_path):
-    class FakeReader:
-        def __init__(
-            self,
-            runtime,
-            port=None,
-            baudrate=115200,
-            reconnect_delay=2.0,
-            serial_factory=None,
-            list_ports_provider=None,
-            camera_store=None,
-        ):
-            self.runtime = runtime
-            self.port = port
-            self.baudrate = baudrate
-            self.reconnect_delay = reconnect_delay
-            self.serial_factory = serial_factory
-            self.list_ports_provider = list_ports_provider
-            self.camera_store = camera_store
-            self.started = 0
-            self.stopped = 0
-
-        def start(self):
-            self.started += 1
-
-        def stop(self):
-            self.stopped += 1
-
-    monkeypatch.setattr(app_module, "SerialSnapshotReader", FakeReader)
-    monkeypatch.setenv("SERIAL_PORT", "COM21")
-    monkeypatch.setenv("SERIAL_BAUDRATE", "38400")
-
-    first_app = create_app(tmp_path / "first.db", start_serial=True)
-    first_reader = first_app.extensions["serial_reader"]
-
-    second_app = create_app(tmp_path / "second.db", start_serial=True)
-    second_reader = second_app.extensions["serial_reader"]
-
-    assert first_reader is not second_reader
-    assert first_reader.started == 1
-    assert first_reader.stopped == 1
-    assert second_reader.started == 1
-    assert second_reader.stopped == 0
-    assert app_module._active_serial_reader is second_reader
-
-    app_module._cleanup_active_serial_reader()
-
-    assert second_reader.stopped == 1
-    assert app_module._active_serial_reader is None
-
-
-def test_create_app_does_not_start_replacement_when_previous_stop_fails(monkeypatch, tmp_path):
-    created = []
-
-    class PreviousReader:
-        def __init__(self):
-            self.stop_calls = 0
-
-        def stop(self):
-            self.stop_calls += 1
-            raise RuntimeError("serial reader thread did not stop")
-
-    class ReplacementReader:
-        def __init__(
-            self,
-            runtime,
-            port=None,
-            baudrate=115200,
-            reconnect_delay=2.0,
-            serial_factory=None,
-            list_ports_provider=None,
-            camera_store=None,
-        ):
-            self.started = 0
-            self.camera_store = camera_store
-            created.append(self)
-
-        def start(self):
-            self.started += 1
-
-        def stop(self):
-            return None
-
-    previous = PreviousReader()
-    monkeypatch.setattr(app_module, "SerialSnapshotReader", ReplacementReader)
-    monkeypatch.setenv("SERIAL_PORT", "COM31")
-    monkeypatch.setenv("SERIAL_BAUDRATE", "57600")
-
-    with app_module._serial_reader_lock:
-        app_module._active_serial_reader = previous
-
-    with pytest.raises(RuntimeError, match="did not stop"):
-        create_app(tmp_path / "cart.db", start_serial=True)
-
-    assert previous.stop_calls == 1
-    assert len(created) == 1
-    assert created[0].started == 0
-    assert app_module._active_serial_reader is previous
-
-    with app_module._serial_reader_lock:
-        app_module._active_serial_reader = None
-
-
-def test_create_app_clears_owner_when_replacement_start_fails(monkeypatch, tmp_path):
-    created = []
-
-    class PreviousReader:
-        def __init__(self):
-            self.stop_calls = 0
-
-        def stop(self):
-            self.stop_calls += 1
-
-    class ReplacementReader:
-        def __init__(
-            self,
-            runtime,
-            port=None,
-            baudrate=115200,
-            reconnect_delay=2.0,
-            serial_factory=None,
-            list_ports_provider=None,
-            camera_store=None,
-        ):
-            self.started = 0
-            self.camera_store = camera_store
-            created.append(self)
-
-        def start(self):
-            self.started += 1
-            raise RuntimeError("replacement start failed")
-
-        def stop(self):
-            return None
-
-    previous = PreviousReader()
-    monkeypatch.setattr(app_module, "SerialSnapshotReader", ReplacementReader)
-    monkeypatch.setenv("SERIAL_PORT", "COM32")
-    monkeypatch.setenv("SERIAL_BAUDRATE", "57600")
-
-    with app_module._serial_reader_lock:
-        app_module._active_serial_reader = previous
-
-    with pytest.raises(RuntimeError, match="replacement start failed"):
-        create_app(tmp_path / "cart.db", start_serial=True)
-
-    assert previous.stop_calls == 1
-    assert len(created) == 1
-    assert created[0].started == 1
-    assert app_module._active_serial_reader is None

@@ -1,14 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { pages, pagesFor, homeFor, safeNext } from "../src/navigation.js";
+import { pages, pagesFor, homeFor, safeNext } from "../src/app/navigation.js";
 test("every role has a reachable homepage and every menu has a Vue view", () => {
   assert.equal(new Set(pages.map((p) => p.path)).size, pages.length);
   for (const role of ["user", "merchant", "admin"])
     assert.ok(pagesFor(role).some((p) => p.path === homeFor(role)));
   for (const page of pages)
     assert.ok(
-      existsSync(new URL(`../src/views/${page.view}.vue`, import.meta.url)),
+      ["account", "commerce", "store"].some((group) =>
+        existsSync(new URL(`../src/features/${group}/${page.view}.vue`, import.meta.url)),
+      ),
       page.view,
     );
 });

@@ -50,27 +50,44 @@ Page({
     targetFps: DEFAULT_TARGET_FPS,
     measuredFps: "0.0 FPS",
     videoStatusText: "WiFi 实时画面未连接",
-    videoStageText: "未连接",
-    deviceStatusText: "未连接",
-    portText: "无",
+    videoStageText: "尚未检测",
+    deviceStatusText: "尚未检测",
+    portText: "—",
     wifiIpText: "未连接",
     resolutionText: "暂无画面",
     frameSizeText: "0 KB",
     droppedFramesText: "0",
     protocolErrorsText: "0",
+    deviceErrorText: "",
     demoModeEnabled: false,
+    needsLogin: true,
+    canManage: false,
   },
 
   onShow() {
-    api.request('/api/auth/me').then(({user})=>this.setData({canManage:Boolean(user && ['admin','merchant'].includes(user.role))})).catch(()=>this.setData({canManage:false}));
     const savedUrl = api.getBaseUrl();
     const demoModeEnabled = Boolean(wx.getStorageSync("smartCartDemoModeEnabled"));
     this.setData({ apiBaseUrl: savedUrl, savedUrl, demoModeEnabled });
-    Promise.all([
-      this.loadDeviceStatus(),
-      this.loadVideoStatus(),
-    ]).catch(() => {});
+    if (!savedUrl) {
+      this.setData({ canManage: false, deviceStatusText: "等待设置服务器地址", videoStatusText: "等待设置服务器地址" });
+      return;
+    }
+    this.refreshSession();
+    this.loadDeviceStatus();
   },
+
+  refreshSession() {
+    if (!api.getAuthToken()) {
+      this.setData({ needsLogin: true, canManage: false });
+      return Promise.resolve();
+    }
+    return api.request('/api/auth/me').then(({ user }) => {
+      if (!user) api.clearAuthToken();
+      this.setData({ needsLogin: !user, canManage: Boolean(user && ['admin', 'merchant'].includes(user.role)) });
+    }).catch(() => this.setData({ needsLogin: true, canManage: false }));
+  },
+
+  openLogin() { api.openMemberCenter(); },
 
   updateAddress(event) {
     this.setData({ apiBaseUrl: event.detail.value });
@@ -113,62 +130,70 @@ Page({
     }
   },
 
-  loadDeviceStatus() {
-    return api.request("/api/state", { timeout: 4000 })
-      .then((state) => {
-        const device = state.device || {};
-        const wifiConnected = Boolean(device.wifi_connected && device.wifi_ip);
-        this.setData({
-          deviceStatusText: device.connected ? "已连接" : "未连接",
-          portText: device.port || "无",
-          wifiIpText: wifiConnected ? device.wifi_ip : "未连接",
-        });
-      })
-      .catch((error) => {
-        this.setData({
-          deviceStatusText: api.toUserMessage(error, "device"),
-          portText: "无",
-          wifiIpText: "未连接",
-        });
+  loadDeviceStatus(health) {
+    return (health ? Promise.resolve(health) : api.request("/api/health", { timeout: 4000 }))
+      .then((status) => {
+        if (status.hardware) return this.applyHardwareStatus(status.hardware);
+        if (api.getAuthToken()) {
+          return api.request("/api/state", { timeout: 4000 }).then((state) => {
+            this.applyHardwareStatus(state);
+            return this.loadVideoStatus();
+          });
+        }
+        this.setData({ deviceStatusText: "请重启后端以读取设备诊断", videoStageText: "尚未检测" });
+      }).catch((error) => {
+        this.setData({ deviceStatusText: api.toUserMessage(error, "device"),
+          portText: "—", videoStageText: "状态读取失败", resolutionText: "未知", frameSizeText: "—" });
       });
   },
 
+  applyHardwareStatus(hardware) {
+    const device = hardware.device || {};
+    const serial = hardware.serial_reader || {};
+    this.cameraStatus = hardware.camera || {};
+    this.wifiVideoStatus = hardware.video || {};
+    this.setData({
+      deviceStatusText: device.connected ? "已连接" : "未连接",
+      portText: device.port || serial.active_port || serial.configured_port || "无",
+      wifiIpText: device.wifi_connected && device.wifi_ip ? device.wifi_ip : "未连接（USB 可独立使用）",
+      deviceErrorText: device.error || "",
+    });
+    this.renderVideoDetails();
+  },
+
+  renderVideoDetails() {
+    const wifi = this.wifiVideoStatus || {};
+    const camera = this.cameraStatus || {};
+    const normalized = normalizeVideoStatus(wifi);
+    const wifiActive = wifi.connected && wifi.available && !wifi.stale;
+    const usbActive = camera.available && !camera.stale;
+    const selected = wifiActive ? wifi : camera;
+    const stage = wifiActive ? "WiFi 传输中" : usbActive ? "USB 传输中"
+      : camera.available ? "USB 画面已中断" : "等待设备发送画面";
+    const width = Number(selected.width);
+    const height = Number(selected.height);
+    const size = Number(selected.byte_size || 0);
+    this.setData({
+      videoEnabled: normalized.enabled,
+      targetFps: normalized.targetFps,
+      videoStatusText: `WiFi 画面：${VIDEO_STAGE_LABELS[normalized.stage] || "连接中"}`,
+      wifiVideoStageText: VIDEO_STAGE_LABELS[normalized.stage] || "连接中",
+      wifiMeasuredFps: formatMeasuredFps(normalized.actualFps),
+      videoStageText: stage,
+      measuredFps: formatMeasuredFps(wifiActive ? normalized.actualFps : usbActive ? camera.fps : 0),
+      resolutionText: width > 0 && height > 0 ? `${width} × ${height}` : "暂无画面",
+      frameSizeText: size > 0 ? `${(size / 1024).toFixed(1)} KB` : "0 KB",
+      droppedFramesText: String(Number(selected.dropped_frames || 0)),
+      protocolErrorsText: String(Number(selected.protocol_errors || 0) + Number(selected.crc_errors || 0)
+        + Number(selected.jpeg_content_errors || 0) + Number(selected.jpeg_marker_errors || 0)),
+    });
+  },
+
   loadVideoStatus() {
-    return api.request("/api/video/status", { timeout: 4000 })
-      .then((status) => {
-        const normalized = normalizeVideoStatus(status);
-        const width = Number(status.width);
-        const height = Number(status.height);
-        const byteSize = Number(status.byte_size || 0);
-        const dropped = Number(status.dropped_frames || 0);
-        const protocolErrors = Number(status.protocol_errors || 0)
-          + Number(status.crc_errors || 0)
-          + Number(status.jpeg_content_errors || 0)
-          + Number(status.jpeg_marker_errors || 0);
-        const stageLabel = VIDEO_STAGE_LABELS[normalized.stage] || "连接中";
-        this.setData({
-          videoEnabled: normalized.enabled,
-          targetFps: normalized.targetFps,
-          measuredFps: formatMeasuredFps(normalized.actualFps),
-          videoStageText: stageLabel,
-          videoStatusText: normalized.enabled
-            ? `WiFi 画面：${stageLabel}`
-            : "WiFi 画面已停止",
-          resolutionText: width > 0 && height > 0 ? `${width} × ${height}` : "暂无画面",
-          frameSizeText: byteSize > 0 ? `${(byteSize / 1024).toFixed(1)} KB` : "0 KB",
-          droppedFramesText: Number.isFinite(dropped) ? String(dropped) : "0",
-          protocolErrorsText: Number.isFinite(protocolErrors) ? String(protocolErrors) : "0",
-        });
-      })
-      .catch((error) => {
-        this.setData({
-          measuredFps: "0.0 FPS",
-          videoStageText: "未连接",
-          videoStatusText: api.toUserMessage(error, "video"),
-          resolutionText: "暂无画面",
-          frameSizeText: "0 KB",
-        });
-      });
+    return api.request("/api/video/status", { timeout: 4000 }).then((status) => {
+      this.wifiVideoStatus = status;
+      this.renderVideoDetails();
+    });
   },
 
   sendVideoControl(command, value) {
@@ -232,13 +257,15 @@ Page({
       resultOk: false,
     });
 
-    api.request("/api/state", { timeout: 4000 })
+    api.request("/api/health", { timeout: 4000 })
       .then((state) => {
         const build = state.server && state.server.build_id
           ? state.server.build_id
           : "服务器可访问";
-        this.setData({ result: `连接成功：${build}`, resultOk: true });
-        wx.showToast({ title: "连接成功", icon: "success" });
+        this.setData({ result: `服务器连接成功：${build}`, resultOk: true });
+        this.loadDeviceStatus(state);
+        this.refreshSession();
+        wx.showToast({ title: "服务器连接成功", icon: "success" });
       })
       .catch((error) => {
         const message = api.toUserMessage(error, "settings");

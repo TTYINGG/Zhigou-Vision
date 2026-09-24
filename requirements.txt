@@ -1,5 +1,0 @@
-Flask>=3.0,<4
--r backend/requirements.txt
-pyserial>=3.5,<4
-Pillow>=12,<13
-pytest>=8,<9

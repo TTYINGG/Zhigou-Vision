@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const StoreModel = require("../wxapp/utils/store-model");
-const layout = JSON.parse(fs.readFileSync(path.join(__dirname,"../store_layout.json"),"utf8"));
+const layout = JSON.parse(fs.readFileSync(path.join(__dirname,"../backend/src/zhigou/resources/store_layout.json"),"utf8"));
 const ctx = {
   clearRect(){}, beginPath(){}, closePath(){}, fill(){}, stroke(){}, fillRect(){}, fillText(){},
   moveTo(x,y){assert(Number.isFinite(x)&&Number.isFinite(y));},

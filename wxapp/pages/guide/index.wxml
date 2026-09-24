@@ -22,11 +22,12 @@
     <text class="note">{{plan.note}}</text>
     <view class="product-card" wx:if="{{plan.rag.enabled}}"><text class="field-label">知识来源 · {{plan.rag.matched_chunks}} 个片段</text><text class="note">{{plan.rag.generator}}</text><view wx:for="{{plan.rag.evidence}}" wx:key="id"><text class="field-label">{{item.title}}</text><text class="note">{{item.text}}</text><text class="note">来源：{{item.source}} · {{item.id}}</text></view><text wx:if="{{!plan.rag.matched_chunks}}" class="note">未命中相关资料，使用商品目录匹配。</text></view>
     <view wx:for="{{plan.items}}" wx:key="id" class="product-card {{item.found ? 'is-found' : ''}}">
-      <view class="product-top"><text class="product-name">{{item.name}}</text><text class="price">{{item.price_display}}</text></view>
+      <view class="product-top"><image class="guide-product-image" src="{{item.imageDisplay}}" mode="aspectFit"></image><view><text class="product-name">{{item.name}}</text><text class="price">{{item.price_display}}</text></view></view>
       <text class="note">{{item.unit || '销售单位待补充'}} · 库存 {{item.stock_quantity}}</text>
       <text class="note">{{item.reason}}</text>
       <view class="location">{{item.location_display}}</view>
-      <button size="mini" data-id="{{item.id}}" bindtap="openMap">在立体地图上查看</button>
+      <button wx:if="{{item.shelf_id}}" size="mini" data-id="{{item.id}}" bindtap="openMap">在立体地图上查看</button>
+      <button size="mini" data-id="{{item.id}}" bindtap="addProduct">加入购物车</button>
       <button class="found" size="mini" data-id="{{item.id}}" bindtap="toggleFound">{{item.found ? '✓ 已找到 · 点击撤销' : '标记为已找到'}}</button>
     </view>
     <text class="progress">已找到 {{foundCount}} / {{plan.items.length}} 种商品</text>

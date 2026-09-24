@@ -10,7 +10,7 @@ import zlib
 
 import pytest
 
-from wifi_video import (
+from zhigou.infrastructure.wifi_video import (
     MAX_BODY_LENGTH,
     PROTOCOL_VERSION,
     TYPE_CONTROL,

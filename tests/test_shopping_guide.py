@@ -2,10 +2,9 @@ import json
 
 import pytest
 
-from tests.authenticated_app import create_app
-from database import Database, PRODUCT_GUIDE_FIELDS
-from deepseek_service import DeepSeekService, DeepSeekRequestError
-from shopping_guide import build_shopping_plan
+from zhigou.infrastructure.database import Database, PRODUCT_GUIDE_FIELDS
+from zhigou.infrastructure.deepseek_service import DeepSeekService, DeepSeekRequestError
+from zhigou.domain.shopping_guide import build_shopping_plan
 
 
 @pytest.fixture
@@ -91,21 +90,3 @@ def test_provider_failure_falls_back(db):
     plan = build_shopping_plan("准备早餐", db.list_admin_products(), service)
     assert plan["source"] == "local_fallback"
     assert plan["items"]
-
-
-def test_admin_to_guide_api_flow(tmp_path, monkeypatch):
-    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
-    import app as app_module
-    monkeypatch.setattr(app_module, "get_deepseek_service", lambda: DeepSeekService())
-    client = create_app(tmp_path / "flow.db", require_user_auth=True).test_client()
-    created = client.post("/api/admin/products", json={"sku": "guide-api", "recognition_label": "guide-api", "recognition_mode": "qr", "name": "露营专用纸巾", "price_cents": 399, "stock_quantity": 10, "purpose_tags": "露营", "zone": "日用品区", "shelf": "C-02", "level": "第1层"})
-    assert created.status_code == 201
-    product = created.get_json()["product"]
-    assert client.put(f"/api/admin/products/{product['id']}", json={"level": "第2层"}).status_code == 200
-    response = client.post("/api/shopping/plan", json={"purpose": "准备露营"})
-    assert response.status_code == 200
-    item = next(item for item in response.get_json()["items"] if item["id"] == product["id"])
-    assert item["location_display"] == "日用品区 · C-02 · 第2层"
-    assert client.post("/api/shopping/plan", json={"purpose": []}).status_code == 400
-    assert client.post("/api/shopping/plan", json={"purpose": "a" * 501}).status_code == 400
-    assert client.get("/guide").status_code == 200

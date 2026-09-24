@@ -39,8 +39,12 @@
         "text": "首页"
       },
       {
+        "pagePath": "pages/catalog/index",
+        "text": "找商品"
+      },
+      {
         "pagePath": "pages/cart/index",
-        "text": "智能购物"
+        "text": "购物车"
       },
       {
         "pagePath": "pages/orders/index",

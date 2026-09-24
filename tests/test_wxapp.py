@@ -52,10 +52,10 @@ def test_consumer_home_payment_success_and_value_loop_are_exposed():
     mall_template = read("pages/points-mall/index.wxml")
 
     assert config["tabBar"]["list"][0]["pagePath"] == "pages/home/index"
-    assert [item["text"] for item in config["tabBar"]["list"]] == ["首页", "智能购物", "订单", "我的"]
+    assert [item["text"] for item in config["tabBar"]["list"]] == ["首页", "找商品", "购物车", "订单", "我的"]
     for text in ("/api/state", "/api/products", "/api/member/summary", "startShopping", "cartPoints"):
         assert text in home_source
-    for text in ("AI 视觉识别", "智能购物", "今日推荐", "当前积分", "积分商城", "deviceText"):
+    for text in ("快速找商品", "智能导购", "门店地图", "今日推荐", "积分商城", "deviceText"):
         assert text in home_template
     for text in ("points", "viewOrder", "continueShopping"):
         assert text in success_source
@@ -81,7 +81,7 @@ def test_product_catalog_reuses_products_and_shared_cart_mutations():
     for text in (
         "/api/products",
         "/api/state",
-        "/api/scan-event",
+        "/api/cart/items/${productId}/add",
         "/api/cart/items/${productId}/decrement",
         "categoryFor",
         "updateSearch",
@@ -93,7 +93,7 @@ def test_product_catalog_reuses_products_and_shared_cart_mutations():
     for text in (
         "商品目录",
         "搜索商品名称",
-        "现有智能购物车",
+        "全部在售商品都可直接加入购物车",
         "bindtap=\"adjustQuantity\"",
         "bindtap=\"openCart\"",
     ):
@@ -899,15 +899,9 @@ def test_demo_page_controls_fit_narrow_mini_program_viewports():
 
 
 def test_text_query_hides_microphone_controls_without_removing_voice_backend():
-    browser_template = (ROOT / "templates/index.html").read_text(encoding="utf-8")
-    browser_source = (ROOT / "static/app.js").read_text(encoding="utf-8")
     mini_template = read("pages/cart/index.wxml")
     mini_source = read("pages/cart/index.js")
 
-    assert "智能查询" in browser_template
-    assert "语音交互" not in browser_template
-    assert 'id="voice-toggle"' in browser_template
-    assert 'hidden aria-hidden="true" tabindex="-1"' in browser_template
     assert "语音助手" not in mini_template
     assert "智能查询" in mini_template
     assert mini_template.count('hidden="true"\n        aria-hidden="true"') == 2
@@ -918,7 +912,6 @@ def test_text_query_hides_microphone_controls_without_removing_voice_backend():
     send_text_source = mini_source[send_text_start:send_text_end]
     assert "/api/voice/speak" in mini_source
     assert "playVoiceReply" not in send_text_source
-    assert "/api/voice/speak" not in browser_source
 
 
 def test_cart_page_exposes_device_and_video_health_details():

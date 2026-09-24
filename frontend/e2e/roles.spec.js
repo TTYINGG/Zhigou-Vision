@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { fileURLToPath } from 'node:url';
-import { pagesFor, homeFor } from "../src/navigation.js";
+import { readFileSync } from 'node:fs';
+import { pagesFor, homeFor } from "../src/app/navigation.js";
 async function login(page, role) {
   await page.goto("/login");
   await page.getByLabel("账号或手机号").fill("e2e_" + role);
@@ -35,6 +36,10 @@ for (const role of ["user", "merchant", "admin"])
       ).toHaveCount(0);
       await expect(page.locator(".error-message")).toHaveCount(0);
     }
+    if (role !== "user") {
+      await page.goto("/manage/device");
+      await expect(page.getByAltText("智能购物车设备示意图")).toBeVisible();
+    }
     await page.goto(
       role === "user"
         ? "/system/users"
@@ -49,12 +54,58 @@ for (const role of ["user", "merchant", "admin"])
     await expect(page.locator("h1")).toBeVisible();
     expect(errors).toEqual([]);
   });
+
+test("shopping cart shows USB preview only for the account holding the device", async ({ page }) => {
+  await login(page, "user");
+  let binding = "mine";
+  await page.route("**/api/state", (route) => route.fulfill({ json: {
+    device: { connected: true, port: "COM5", cart_binding: binding },
+    camera: { available: true, stale: false, sequence: 7 },
+    video: { available: false, connected: false, stage: "disconnected" },
+    cart: { items: [], item_count: 0, total_cents: 0 },
+  } }));
+  await page.route("**/api/camera/frame*", (route) => route.fulfill({
+    contentType: "image/webp",
+    body: readFileSync(fileURLToPath(new URL("../public/images/products/product_1.webp", import.meta.url))),
+  }));
+  await page.goto("/shop/cart");
+  const preview = page.getByAltText("购物车设备画面");
+  await expect(preview).toBeVisible();
+  await expect.poll(() => preview.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  binding = "busy";
+  await page.reload();
+  await expect(preview).toHaveCount(0);
+  await expect(page.getByText("设备正在其他端使用")).toBeVisible();
+});
+
+test("device monitor switches from stale WiFi frame to live USB frame", async ({ page }) => {
+  await login(page, "merchant");
+  await page.route("**/api/admin/device", (route) => route.fulfill({ json: {
+    terminal: { online: true }, video: { available: true, connected: false, stale: true, stage: "disconnected" },
+    performance: {}, controls: { target_fps_values: [10, 11, 12] }, alerts: [],
+  } }));
+  await page.route("**/api/state", (route) => route.fulfill({ json: {
+    device: { connected: true, cart_binding: "unbound" },
+    server: { serial_reader: { enabled: true, active_port: "COM5" } },
+    camera: { available: true, stale: false, sequence: 7 },
+  } }));
+  await page.route("**/api/camera/frame*", (route) => route.fulfill({
+    contentType: "image/webp",
+    body: readFileSync(fileURLToPath(new URL("../public/images/products/product_1.webp", import.meta.url))),
+  }));
+  await page.goto("/manage/device");
+  const preview = page.getByAltText("设备实时画面");
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute("src", /\/api\/camera\/frame/);
+  await expect.poll(() => preview.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+});
 test("customer catalog → cart → checkout → payment → points, plus order ownership", async ({
   page,
 }) => {
   await login(page, "user");
   await page.goto("/shop/catalog");
   await expect(page.locator(".product-card").first()).toBeVisible();
+  await expect.poll(() => page.locator(".product-card img").first().evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   await page
     .locator(".product-card")
     .first()
@@ -62,7 +113,19 @@ test("customer catalog → cart → checkout → payment → points, plus order 
     .click();
   await expect(page.getByRole("status")).toHaveText("已加入购物车");
   await page.getByRole("link", { name: "前往购物车" }).click();
-  await expect(page.locator("tbody tr").first()).toContainText("移除");
+  await expect(page.locator(".cart-item").first()).toContainText("移除");
+  const left = await page.locator(".device-column").boundingBox();
+  const middle = await page.locator(".cart-column").boundingBox();
+  const right = await page.locator(".catalog-column").boundingBox();
+  expect(left.x + left.width).toBeLessThan(middle.x);
+  expect(middle.x + middle.width).toBeLessThan(right.x);
+  await page.getByLabel("搜索可加购商品").fill("苹果");
+  await page.getByRole("button", { name: "加购苹果", exact: true }).click();
+  await expect(page.locator(".cart-item").filter({ hasText: "苹果" })).toContainText("2");
+  await page.screenshot({ path: "../work/web-cart-three-columns.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   page.on("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "确认结算" }).click();
   await expect(page).toHaveURL(/\/shop\/orders\/[^/]+$/);
@@ -73,6 +136,7 @@ test("customer catalog → cart → checkout → payment → points, plus order 
   await page.screenshot({ path: "../work/vue-payment.png", fullPage: true });
   await page.getByRole("link", { name: "前往积分商城" }).click();
   await expect(page.locator("h1")).toHaveText("积分与兑换");
+  await expect.poll(() => page.locator(".reward-image").first().evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   await page.getByRole("button", { name: "退出", exact: true }).click();
   await expect(page).toHaveURL("/login");
   await page.goto(orderURL);
@@ -122,6 +186,37 @@ test("map editing, layout templates and RAG comparison persist", async ({
   await expect(page.locator(".toast.error")).toHaveCount(0);
 });
 
+test("merchant can place a product on a shelf and upload an optional picture", async ({ page }) => {
+  await login(page, "merchant");
+  await page.goto("/manage/products");
+  await page.getByRole("button", { name: "＋ 新增商品" }).click();
+  const sku = `e2e-media-${Date.now()}`;
+  await page.getByLabel("商品名称").fill("测试商品图");
+  await page.getByLabel("SKU 编码").fill(sku);
+  await page.getByLabel("识别标签").fill(sku);
+  await page.getByLabel("价格（分）").fill("500");
+  await page.getByLabel("地图货架").selectOption({ index: 1 });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "item.webp",
+    mimeType: "image/webp",
+    buffer: readFileSync(fileURLToPath(new URL("../public/images/products/product_1001.webp", import.meta.url))),
+  });
+  await page.getByRole("dialog").getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const row = page.locator("tbody tr").filter({ hasText: sku });
+  await expect(row).toBeVisible();
+  await row.locator("img").scrollIntoViewIfNeeded();
+  await expect.poll(() => row.locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  await page.goto("/manage/map");
+  await page.getByPlaceholder("搜索商品，定位货架").fill("测试商品图");
+  await expect(page.getByText("测试商品图").first()).toBeVisible();
+  await page.getByRole("button", { name: /收银台/ }).first().click();
+  await page.getByRole("button", { name: "保存地图修改", exact: true }).click();
+  await page.reload();
+  await page.getByLabel("地图视图").selectOption("2d");
+  await expect(page.locator("svg .map-object").filter({ hasText: "收银台" })).toBeVisible();
+});
+
 test("shopping assistant asks before clearing a cart", async ({ page }) => {
   await login(page, "user");
   await page.goto("/shop/catalog");
@@ -136,10 +231,10 @@ test("shopping assistant asks before clearing a cart", async ({ page }) => {
   page.once("dialog", (dialog) => dialog.dismiss());
   await page.getByRole("button", { name: "发送", exact: true }).click();
   await expect(page.locator(".prose")).toContainText("已取消");
-  await expect(page.locator("tbody")).toContainText("移除");
+  await expect(page.locator(".cart-items")).toContainText("移除");
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "发送", exact: true }).click();
-  await expect(page.locator("tbody")).toContainText("购物车还是空的");
+  await expect(page.locator(".cart-items")).toContainText("购物车还是空的");
 });
 
 test("business assistant renders findings as readable content", async ({
@@ -159,6 +254,8 @@ test("merchant can edit a product and knowledge but has no account administratio
 }) => {
   await login(page, "merchant");
   await page.goto("/manage/products");
+  await expect(page.locator("thead")).toContainText("图片");
+  await expect.poll(() => page.locator("tbody .table-thumbnail").first().evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   await page
     .locator("tbody tr")
     .first()

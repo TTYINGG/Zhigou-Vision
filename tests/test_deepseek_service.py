@@ -1,7 +1,7 @@
 import io
 import json
 
-from deepseek_service import DeepSeekService
+from zhigou.infrastructure.deepseek_service import DeepSeekService
 
 
 class FakeResponse:

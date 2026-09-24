@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const StoreModel = require('../wxapp/utils/store-model');
-const base = require('../store_layout.json');
+const base = require('../backend/src/zhigou/resources/store_layout.json');
 const ctx = {clearRect(){},beginPath(){},closePath(){},fill(){},stroke(){},fillRect(){},fillText(){},moveTo(){},lineTo(){},measureText(t){return {width:t.length*7};}};
 function contains(x,y,points) {
   let inside=false;

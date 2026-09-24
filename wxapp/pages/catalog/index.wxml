@@ -2,7 +2,7 @@
   <view class="catalog-header">
     <view>
       <text class="page-title">商品目录</text>
-      <text class="page-subtitle">选择商品后，会加入现有智能购物车</text>
+      <text class="page-subtitle">全部在售商品都可直接加入购物车</text>
     </view>
     <view class="cart-link" bindtap="openCart"><text>购物车</text><text class="cart-count">{{cartItemCount}}</text></view>
   </view>
@@ -16,14 +16,17 @@
   </scroll-view>
 
   <view wx:if="{{loading}}" class="catalog-state">商品目录加载中</view>
-  <view wx:elif="{{error && !products.length}}" class="catalog-state error-text">{{error}}</view>
+  <view wx:elif="{{error && !products.length}}" class="catalog-state error-text">
+    <text>{{error}}</text>
+    <view class="catalog-recovery"><button size="mini" bindtap="loadCatalog">重新加载</button><button size="mini" bindtap="openSettings">检查连接</button></view>
+  </view>
   <view wx:elif="{{!filteredProducts.length}}" class="catalog-state">没有找到匹配商品</view>
   <view wx:else class="catalog-grid">
     <view wx:for="{{filteredProducts}}" wx:key="id" class="catalog-card">
       <image class="catalog-image" src="{{item.image_url}}" mode="aspectFit"></image>
       <text class="catalog-name">{{item.name}}</text>
       <text class="muted">{{item.unit}}</text>
-      <text class="muted">{{item.location_display}}</text>
+      <view class="catalog-location" data-id="{{item.id}}" bindtap="openProductMap"><text>{{item.location_display || '位置待商家补充'}}</text><text>地图定位 ›</text></view>
       <view class="catalog-card-foot">
         <text class="catalog-price">{{item.price_display}}</text>
         <view class="quantity-control">

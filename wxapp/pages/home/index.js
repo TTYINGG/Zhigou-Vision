@@ -26,18 +26,21 @@ function decorateRecommendations(items, cart) {
     quantity: quantities.get(item.id) || 0,
     price_display: money(item.price_cents),
     visual_text: String(item.name || "商品").slice(0, 1),
-    image_url: assets.productImage(item.id),
+    image_url: assets.productImage(item),
   }));
 }
 
 Page({
-  openFeature(event){wx.navigateTo({url:'/pages/'+event.currentTarget.dataset.page+'/index'});},
+  openFeature(event){const page=event.currentTarget.dataset.page;if(page==='catalog')wx.switchTab({url:'/pages/catalog/index'});else wx.navigateTo({url:'/pages/'+page+'/index'});},
   openGuide() { wx.navigateTo({ url: "/pages/guide/index" }); },
   openMap() { wx.navigateTo({ url: "/pages/store-map/index" }); },
+  openCatalog() { wx.switchTab({ url: "/pages/catalog/index" }); },
+  openSettings() { wx.navigateTo({ url: "/pages/settings/index" }); },
   data: {
-    features:[{page:'guide',title:'智能采购',note:'知识推荐与商品清单'},{page:'store-map',title:'立体地图',note:'多楼层商品定位'},{page:'catalog',title:'商品目录',note:'查看价格与库存'},{page:'merchant',title:'商家工作台',note:'商品、知识与空间'},{page:'rag-demo',title:'推荐演示',note:'对比效果与检索来源'},{page:'settings',title:'连接设置',note:'服务器与演示模式'}],
+    features:[{page:'catalog',title:'商品目录',note:'查价格、看商品图、直接加购'},{page:'store-map',title:'门店地图',note:'快速找到商品所在货架'}],
     loading: true,
     error: "",
+    needsConnection: false,
     user: null,
     loggedIn: false,
     avatarText: "会",
@@ -65,9 +68,27 @@ Page({
   },
 
   loadHome(rotateRecommendations = false) {
-    this.setData({ loading: true, error: "" });
+    if (!api.getBaseUrl()) {
+      this.setData({
+        loading: false,
+        needsConnection: true,
+        error: "请先在连接设置中填写服务器地址",
+        products: [],
+        user: null,
+        loggedIn: false,
+        avatarText: "会",
+        greeting: "欢迎来到智能购物",
+        points: 0,
+        deviceOnline: false,
+        deviceText: "尚未连接门店服务器",
+        cart: { item_count: 0, total_display: "¥0.00", items: [] },
+        cartPoints: "结算后获得积分",
+      });
+      return Promise.resolve();
+    }
+    this.setData({ loading: true, error: "", needsConnection: false });
     const stateRequest = api.request("/api/state").catch(() => null);
-    const productsRequest = api.request("/api/products").catch(() => ({ products: [] }));
+    const productsRequest = api.request("/api/products");
     const memberRequest = api.getAuthToken()
       ? api.request("/api/member/summary").catch(() => null)
       : Promise.resolve(null);
@@ -78,7 +99,7 @@ Page({
         const user = summary && summary.user ? summary.user : null;
         const availableProducts = (productPayload && Array.isArray(productPayload.products)
           ? productPayload.products : [])
-          .filter((item) => item.active !== false && item.recognition_mode === "vision");
+          .filter((item) => item.active !== false);
         const recommendedItems = (rotateRecommendations
           ? chooseRecommendations(availableProducts, this.data.products)
           : availableProducts.slice(0, 4));
@@ -99,7 +120,7 @@ Page({
           loading: false,
         });
       })
-      .catch((error) => this.setData({ loading: false, error: api.toUserMessage(error, "service") }));
+      .catch((error) => this.setData({ loading: false, needsConnection: true, products: [], error: api.toUserMessage(error, "service") }));
   },
 
   startShopping() {
@@ -131,13 +152,9 @@ Page({
 
     this.setData({ mutationBusy: true, error: "" });
     const request = delta > 0
-      ? api.request("/api/scan-event", {
+      ? api.request(`/api/cart/items/${productId}/add`, {
         method: "POST",
-        data: {
-          label: product.recognition_label,
-          event_id: `home-${Date.now()}-${productId}-${Math.random().toString(36).slice(2, 8)}`,
-          confidence: 1,
-        },
+        data: {},
       })
       : api.request(`/api/cart/items/${productId}/decrement`, {
         method: "POST",
@@ -148,6 +165,10 @@ Page({
       .then((state) => this.applyCartState(state))
       .then(() => wx.showToast({ title: delta > 0 ? "已加入购物车" : "已减少数量", icon: "success" }))
       .catch((error) => {
+        if (api.isAuthError(error)) {
+          api.openMemberCenter();
+          return;
+        }
         const message = api.toUserMessage(error, "cart");
         this.setData({ error: message });
         wx.showToast({ title: message, icon: "none" });

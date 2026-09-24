@@ -1,6 +1,6 @@
 import pytest
 
-from qr_codes import QrCodeError, RecentQrEvents, parse_qr_payload
+from zhigou.infrastructure.qr_codes import QrCodeError, RecentQrEvents, parse_qr_payload
 
 
 @pytest.mark.parametrize(

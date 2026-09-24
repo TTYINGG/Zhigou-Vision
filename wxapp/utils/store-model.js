@@ -84,7 +84,7 @@
     resize(width, height) { this.width = width; this.height = height; this.draw(); }
     setLayout(layout) { this.layout = layout; if (!(layout.floors || []).some(floor => floor.id === this.floorId)) this.floorId = (layout.floors || [])[0]?.id || "floor-1"; this.draw(); }
     setFloor(id) { this.floorId = id; this.shelfId = null; this.level = null; this.draw(); }
-    select(shelfId, level) { this.shelfId = shelfId || null; this.level = level || null; const shelf = this.layout && [...this.layout.shelves, ...(this.layout.walls || [])].find(item => item.id === shelfId); if (shelf && shelf.floor_id) this.floorId = shelf.floor_id; this.draw(); }
+    select(shelfId, level) { this.shelfId = shelfId || null; this.level = level || null; const shelf = this.layout && [...this.layout.shelves, ...(this.layout.walls || []), ...(this.layout.fixtures || [])].find(item => item.id === shelfId); if (shelf && shelf.floor_id) this.floorId = shelf.floor_id; this.draw(); }
     orbit(dx, dy) { this.yaw += dx * 0.009; this.tilt = clamp(this.tilt + dy * 0.004, 0.28, 1.2); this.draw(); }
     zoomBy(factor) { this.zoom = clamp(this.zoom * factor, 0.65, 2.4); this.draw(); }
     reset() { this.yaw = -0.45; this.tilt = 0.63; this.zoom = 1; this.draw(); }
@@ -133,8 +133,8 @@
       if (!this.layout) return;
       const floor = (this.layout.floors || []).find(item => item.id === this.floorId);
       const onFloor = item => !item.floor_id || item.floor_id === this.floorId;
-      const layout = this.viewLayout = {...this.layout, width:floor?.width || this.layout.width,depth:floor?.depth || this.layout.depth,shelves:this.layout.shelves.filter(onFloor),walls:(this.layout.walls || []).filter(onFloor)};
-      const maxHeight = Math.max(2, ...[...layout.shelves,...layout.walls].map(shelf => shelf.height));
+      const layout = this.viewLayout = {...this.layout, width:floor?.width || this.layout.width,depth:floor?.depth || this.layout.depth,shelves:this.layout.shelves.filter(onFloor),walls:(this.layout.walls || []).filter(onFloor),fixtures:(this.layout.fixtures || []).filter(onFloor)};
+      const maxHeight = Math.max(2, ...[...layout.shelves,...layout.walls,...layout.fixtures].map(shelf => shelf.height));
       const horizontalSpan = Math.abs(layout.width*Math.cos(this.yaw)) + Math.abs(layout.depth*Math.sin(this.yaw));
       const depthSpan = Math.abs(layout.width*Math.sin(this.yaw)) + Math.abs(layout.depth*Math.cos(this.yaw));
       const verticalSpan = depthSpan*Math.sin(this.tilt) + maxHeight*Math.cos(this.tilt);
@@ -144,10 +144,17 @@
       ctx.strokeStyle = "#d4e0d5"; ctx.lineWidth = 0.6;
       for (let x=1; x<layout.width; x++) { const a=project(x,0,0),b=project(x,0,layout.depth); ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke(); }
       for (let z=1; z<layout.depth; z++) { const a=project(0,0,z),b=project(layout.width,0,z); ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke(); }
-      this.objectById=new Map([...layout.shelves,...layout.walls].map(obj=>[obj.id,obj]));
+      this.objectById=new Map([...layout.shelves,...layout.walls,...layout.fixtures].map(obj=>[obj.id,obj]));
       const faces = [], labels = [];
       layout.walls.forEach(wall => {
         this.box(wall.x,0,wall.z,wall.width,wall.height,wall.depth,wall.id===this.shelfId?"#eab54e":wall.color,faces,wall.id);
+      });
+      layout.fixtures.forEach(fixture => {
+        const color = fixture.id===this.shelfId ? "#eab54e" : fixture.color;
+        this.box(fixture.x,0,fixture.z,fixture.width,fixture.height,fixture.depth,color,faces,fixture.id);
+        if(fixture.kind==="checkout") this.box(fixture.x+.1,fixture.height,fixture.z+.1,fixture.width-.2,.08,fixture.depth-.2,"#313f42",faces,fixture.id);
+        if(fixture.kind==="freezer") this.box(fixture.x+.08,fixture.height-.13,fixture.z+.08,fixture.width-.16,.12,fixture.depth-.16,"#c7e3e9",faces,fixture.id);
+        labels.push({point:project(fixture.x+fixture.width/2,fixture.height+.25,fixture.z+fixture.depth/2),text:fixture.name,highlight:fixture.id===this.shelfId});
       });
       layout.shelves.forEach(shelf => {
         const project=(x,y,z)=>this.objectProject(x,y,z,shelf);
@@ -179,7 +186,7 @@
         labels.push({point:project(x+width/2,.05,z+depth+.25),text:'正面',highlight:selected});
         labels.push({point:project(x+width/2,height+.35,z+depth/2),text:shelf.name.replace("货架",""),highlight:selected});
       });
-      const geometryKey=JSON.stringify([layout.shelves,layout.walls,this.shelfId,this.level]);
+      const geometryKey=JSON.stringify([layout.shelves,layout.walls,layout.fixtures,this.shelfId,this.level]);
       if(geometryKey!==this.geometryKey){this.geometryTree=buildTree(faces);this.geometryKey=geometryKey;}
       const direction={x:Math.sin(this.yaw)*Math.cos(this.tilt),y:Math.sin(this.tilt),z:Math.cos(this.yaw)*Math.cos(this.tilt)};
       ctx.globalAlpha=1;

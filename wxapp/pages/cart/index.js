@@ -243,6 +243,8 @@ Page({
     this.videoConnectionGeneration = 0;
     this.activeVideoSlot = "";
     this.pendingVideoSlot = "";
+    this.usbFrameRequestPending = false;
+    this.usbLoadedSequence = 0;
     this.stateFailureCount = 0;
     this.videoFailureCount = 0;
     this.stateBarrier = 0;
@@ -335,6 +337,7 @@ Page({
     this.pendingVideoCycleStartedAt = 0;
     this.pendingVideoSlot = "";
     if (options.bumpGeneration !== false) this.videoGeneration += 1;
+    this.usbFrameRequestPending = false;
     this.setData({
       pendingVideoSequence: 0,
       pendingVideoGeneration: 0,
@@ -463,7 +466,7 @@ Page({
       deviceBindingText: !(state.server && state.server.serial_reader && state.server.serial_reader.enabled)
         ? "Demo 模式：通过商品目录或演示页模拟加购"
         : device.cart_binding === "mine" ? "已绑定当前账号，识别后自动加购"
-        : device.cart_binding === "busy" ? "设备正由其他账号使用，请先释放或联系管理员"
+        : device.cart_binding === "busy" ? "设备正由其他登录会话使用，请先在原端释放"
         : "请先连接识别购物车，再放入商品",
       connected: hardwareOnline,
       deviceText: hardwareOnline ? "设备在线" : "设备离线",
@@ -490,14 +493,24 @@ Page({
       ? `预计获得 ${Math.max(1, Math.floor((Number(cart.total_cents || 0) + 500) / 1000))} 分`
       : "结算后获得积分";
 
-    if (this.data.videoMode !== "wifi") {
+    if (device.cart_binding !== "mine") {
+      updates.videoMode = "fallback";
+      updates.videoUrl = "";
+      updates.videoUrlA = "";
+      updates.videoUrlB = "";
+      updates.activeVideoSlot = "";
+    } else if (this.data.videoMode !== "wifi") {
       const fallback = this.buildFallbackFrame(camera);
       if (fallback) updates.videoUrl = fallback.url;
       if (fallback && fallback.errorText !== null) updates.videoError = fallback.errorText;
       if (!fallback && !camera.available) updates.videoUrl = "";
+      Object.assign(updates, this.usbPresentation(camera, device));
     }
 
     this.setData(updates);
+    if (device.cart_binding === "mine" && this.data.videoMode !== "wifi") {
+      this.requestUsbFrame(camera);
+    }
   },
 
   changeDeviceBinding() {
@@ -525,15 +538,55 @@ Page({
 
   buildFallbackFrame(camera) {
     if (!camera || !camera.available) return null;
+    return {
+      url: this.data.videoUrl || "",
+      errorText: camera.stale ? "USB 备用画面更新较慢" : "",
+    };
+  },
 
-    try {
-      return {
-        url: api.buildUrl(`/api/camera/frame?sequence=${camera.sequence || 0}`),
-        errorText: camera.stale ? "USB 备用画面更新较慢" : "",
-      };
-    } catch (error) {
-      return null;
-    }
+  usbPresentation(camera = {}, device = {}) {
+    const receiving = camera.available && !camera.stale;
+    const stage = receiving ? "streaming" : camera.available ? "reconnecting"
+      : device.connected ? "loading" : "offline";
+    const label = receiving ? "USB 传输中" : camera.available ? "USB 画面中断"
+      : device.connected ? "USB 已连接 · 等待画面" : "设备离线";
+    return {
+      videoStage: stage,
+      videoStageClass: VIDEO_STAGE_STYLES[stage],
+      videoStageLabel: label,
+      videoStatusText: label,
+      videoModeLabel: "USB 画面",
+      videoFpsText: formatMeasuredFps(receiving ? camera.fps : 0),
+      ...(receiving ? { connected: true, deviceText: "设备在线", videoError: "" } : {}),
+    };
+  },
+
+  requestUsbFrame(camera) {
+    const sequence = Number(camera && camera.sequence);
+    if (!this.visible || this.data.deviceBinding !== "mine" || this.data.videoMode === "wifi"
+      || !camera || !camera.available || !Number.isFinite(sequence) || sequence <= 0
+      || (sequence === this.usbLoadedSequence && this.data.videoUrl) || this.usbFrameRequestPending) return;
+    const generation = this.videoGeneration;
+    this.usbFrameRequestPending = true;
+    return api.requestBinary(`/api/camera/frame?sequence=${sequence}`, { timeout: 4000 })
+      .then(({ data }) => {
+        if (!this.isVideoLoopActive(this.visibilityToken, generation)
+          || this.data.deviceBinding !== "mine" || this.data.videoMode === "wifi") return;
+        this.usbLoadedSequence = sequence;
+        this.setData({
+          videoUrl: `data:image/jpeg;base64,${wx.arrayBufferToBase64(data)}`,
+          videoError: camera.stale ? "USB 备用画面更新较慢" : "",
+        });
+      })
+      .catch((error) => {
+        if (this.isVideoLoopActive(this.visibilityToken, generation)
+          && this.data.deviceBinding === "mine" && this.data.videoMode !== "wifi") {
+          this.setData({ videoError: api.toUserMessage(error, "video") });
+        }
+      })
+      .finally(() => {
+        if (generation === this.videoGeneration) this.usbFrameRequestPending = false;
+      });
   },
 
   applyVideoStatus(statusPayload, generation, cycleStartedAt) {
@@ -555,7 +608,7 @@ Page({
       loading: "连接中",
       offline: "离线",
       reconnecting: "重连中",
-      streaming: "传输中",
+      streaming: "WiFi 传输中",
     };
     const statusTextMap = {
       loading: "等待 WiFi 实时画面",
@@ -578,6 +631,22 @@ Page({
       videoError: videoStatus.error ? api.toUserMessage({ message: videoStatus.error }, "video") : "",
     };
 
+    if (this.data.deviceBinding !== "mine") {
+      this.clearPendingVideoRequest();
+      this.setData({
+        ...updates,
+        videoMode: "fallback",
+        videoUrl: "",
+        videoUrlA: "",
+        videoUrlB: "",
+        activeVideoSlot: "",
+        videoPlaceholderTitle: "请先连接识别购物车",
+        videoPlaceholderNote: this.data.deviceBinding === "busy"
+          ? "设备正由其他登录会话使用" : "连接后即可查看实时画面并接收识别商品",
+      });
+      return { nextDelay: getVideoLoopDelay(cycleStartedAt, videoStatus.targetFps) };
+    }
+
     if (videoStatus.uiStage !== "streaming") {
       this.clearPendingVideoRequest();
       updates.videoMode = "fallback";
@@ -591,7 +660,9 @@ Page({
       const placeholder = getVideoPlaceholderCopy(videoStatus.uiStage, Boolean(fallback));
       updates.videoPlaceholderTitle = placeholder.title;
       updates.videoPlaceholderNote = placeholder.note;
+      Object.assign(updates, this.usbPresentation(this.lastCameraState, this.lastDeviceState));
       this.setData(updates);
+      this.requestUsbFrame(this.lastCameraState);
       return { nextDelay: getVideoLoopDelay(cycleStartedAt, videoStatus.targetFps) };
     }
 
@@ -718,7 +789,10 @@ Page({
       videoError: failureMessage,
       videoUrl: fallback ? fallback.url : "",
       videoFpsText: formatMeasuredFps(this.latestVideoStatus.actualFps),
+      ...(this.data.deviceBinding === "mine"
+        ? this.usbPresentation(this.lastCameraState, this.lastDeviceState) : {}),
     });
+    this.requestUsbFrame(this.lastCameraState);
   },
 
   handleVideoLoad(event) {
@@ -749,7 +823,7 @@ Page({
       videoMode: "wifi",
       videoStage: "streaming",
       videoStageClass: VIDEO_STAGE_STYLES.streaming,
-      videoStageLabel: "传输中",
+      videoStageLabel: "WiFi 传输中",
       videoStatusText: "WiFi 实时画面传输中",
       videoPlaceholderText: "WiFi 实时画面传输中",
       videoModeLabel: "WiFi 实时画面",
@@ -804,7 +878,7 @@ Page({
   },
 
   openCatalog() {
-    wx.navigateTo({ url: "/pages/catalog/index" });
+    wx.switchTab({ url: "/pages/catalog/index" });
   },
 
   toggleVideo() {

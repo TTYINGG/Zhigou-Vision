@@ -6,7 +6,7 @@ import types
 import zlib
 from pathlib import Path
 
-from wifi_video import (
+from zhigou.infrastructure.wifi_video import (
     RecordParser,
     TYPE_CONTROL,
     TYPE_CONTROL_ACK,

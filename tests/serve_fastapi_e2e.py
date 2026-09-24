@@ -6,8 +6,8 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
-from backend.api import create_app
-from demo_data import enrich_demo_catalog
+from zhigou.api.app import create_app
+from zhigou.domain.demo_data import enrich_demo_catalog
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="smartcart-e2e-") as folder:

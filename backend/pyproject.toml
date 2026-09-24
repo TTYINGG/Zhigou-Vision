@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zhigou-vision-backend"
+version = "2.0.0"
+description = "Zhigou Vision FastAPI backend"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi==0.141.1",
+  "uvicorn==0.53.0",
+  "python-multipart==0.0.32",
+  "pyserial>=3.5,<4",
+  "Pillow>=12,<13",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "httpx>=0.28,<1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+zhigou = ["resources/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["../tests"]

@@ -86,9 +86,15 @@ function toUserMessage(error, context = "service") {
   const raw = String(source.message || source.errMsg || "").trim();
   const code = String(source.code || "").toUpperCase();
   const statusCode = Number(source.statusCode);
+  const baseUrl = getBaseUrl();
   const technical = /request\s+failed|unable|network|connect|timeout|timed?\s*out|errMsg|http\s*\d|json|syntax|typeerror|undefined|null|stack|upload\s+failed|download\s+failed/i;
 
   if (code === "AUTH_REQUIRED" || statusCode === 401) return "请先登录会员账号";
+  if (!baseUrl) return "请先在连接设置中填写服务器地址";
+  if (/domain|合法域名|url not in domain/i.test(raw)) return "请求域名未配置：请在微信公众平台配置服务器域名，开发工具可临时关闭域名校验";
+  if (/127\.0\.0\.1|localhost/i.test(baseUrl) && /fail|network|connect/i.test(raw)) return "手机不能连接电脑的 127.0.0.1，请填写电脑的局域网 IP";
+  if (/ssl|certificate|证书|tls/i.test(raw)) return "HTTPS 证书校验失败，请检查服务器证书与小程序域名配置";
+  if (/refused|unreachable|ENOTFOUND|dns/i.test(raw)) return "服务器无法访问，请检查后端是否启动、地址和端口是否正确";
   if (code === "ETIMEDOUT" || code === "TIMEOUT" || /timeout|timed?\s*out|超时/i.test(raw)) {
     return context === "device" || context === "video"
       ? "智能购物设备响应超时，请检查设备连接"
@@ -99,7 +105,7 @@ function toUserMessage(error, context = "service") {
   }
   if (statusCode === 404 || /not\s+found/i.test(raw)) return "暂时找不到这项内容，请稍后重试";
   if (/network|connect|request\s+failed|unable|errMsg|fail/i.test(raw)) {
-    return USER_ERROR_FALLBACKS.network;
+    return "连接门店服务器失败，请检查服务器地址、同一局域网和防火墙后重试";
   }
   if (raw && raw.length <= 80 && !technical && /[\u4e00-\u9fa5]/.test(raw)) return raw;
   return USER_ERROR_FALLBACKS[context] || USER_ERROR_FALLBACKS.service;
@@ -111,7 +117,7 @@ function openMemberCenter() {
 
 function buildUrl(path) {
   const baseUrl = getBaseUrl();
-  if (!baseUrl) throw new Error("Set the server URL in Settings first");
+  if (!baseUrl) throw new Error("请先在连接设置中填写服务器地址");
   const suffix = String(path || "");
   return `${baseUrl}${suffix.startsWith("/") ? suffix : `/${suffix}`}`;
 }
