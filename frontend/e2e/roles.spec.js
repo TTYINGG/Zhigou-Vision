@@ -132,7 +132,7 @@ test("customer catalog → cart → checkout → payment → points, plus order 
   const orderURL = page.url();
   await expect(page.getByRole("heading", { name: "等待支付" })).toBeVisible();
   await page.getByRole("button", { name: "模拟支付", exact: true }).click();
-  await page.locator(".operation-page").getByRole("button", { name: "确认支付", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "确认支付", exact: true }).click();
   await expect(page.getByRole("heading", { name: "支付已完成" })).toBeVisible();
   await page.screenshot({ path: "../work/vue-payment.png", fullPage: true });
   await page.getByRole("link", { name: "前往积分商城" }).click();
@@ -230,15 +230,15 @@ test("shopping assistant asks before clearing a cart", async ({ page }) => {
   await page.goto("/shop/cart");
   await page.getByLabel("购物助手问题").fill("清空购物车");
   await page.getByRole("button", { name: "发送", exact: true }).click();
-  await page.locator(".operation-page").getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
   await expect(page.locator(".prose")).toContainText("已取消");
   await expect(page.locator(".cart-items")).toContainText("移除");
   await page.getByRole("button", { name: "发送", exact: true }).click();
-  await page.locator(".operation-page").getByRole("button", { name: "确认继续", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "确认继续", exact: true }).click();
   await expect(page.locator(".cart-items")).toContainText("购物车还是空的");
 });
 
-test("operation page supports cancellation, browser history and mobile layout", async ({ page }) => {
+test("simple actions use a compact dialog without navigation on desktop and mobile", async ({ page }) => {
   const nativeDialogs = [];
   page.on("dialog", async (dialog) => { nativeDialogs.push(dialog.type()); await dialog.dismiss(); });
   await login(page, "user");
@@ -246,29 +246,31 @@ test("operation page supports cancellation, browser history and mobile layout", 
   await page.getByRole("button", { name: "加购苹果", exact: true }).click();
   await expect(page.locator(".cart-item").first()).toBeVisible();
   const clear = page.getByRole("button", { name: "清空购物车", exact: true });
-  const modal = page.locator(".operation-page");
+  const modal = page.getByRole("dialog");
   await clear.click();
   await expect(modal.getByRole("heading")).toHaveText("清空购物车");
-  await expect(page).toHaveURL(/operation=/);
-  await expect(modal.getByRole("heading")).toBeFocused();
-  await expect(page.locator(".app-shell")).not.toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/shop\/cart$/);
+  await expect(modal.getByRole("button", { name: "取消", exact: true })).toBeFocused();
+  await expect(page.locator(".app-shell")).toBeVisible();
+  await expect(page.locator(".operation-page")).toHaveCount(0);
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('Tab');
+    expect(await modal.evaluate(el => el.contains(document.activeElement))).toBeTruthy();
+  }
   await page.keyboard.press("Escape");
   await expect(modal).not.toBeVisible();
   await expect(page).toHaveURL(/\/shop\/cart$/);
   await expect(page.locator(".cart-item").first()).toBeVisible();
   await clear.click();
-  await page.goBack();
+  await modal.getByRole("button", { name: "取消", exact: true }).click();
   await expect(page.locator(".cart-item").first()).toBeVisible();
-  await page.goForward();
-  await expect(modal).toContainText("操作已失效");
-  await modal.getByRole("button", { name: "返回原页面", exact: true }).click();
+  await expect(clear).toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
   await clear.click();
   const bounds = await modal.boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: "../work/operation-page-mobile.png" });
+  await page.screenshot({ path: "../work/cart-confirmation-mobile.png" });
   await modal.getByRole("button", { name: "确认清空", exact: true }).click();
   await expect(page.locator(".cart-items")).toContainText("购物车还是空的");
   expect(nativeDialogs).toEqual([]);
@@ -279,7 +281,7 @@ test("unsaved map navigation uses custom confirmation", async ({ page }) => {
   await page.goto("/manage/map");
   await page.getByLabel("楼层名称", { exact: true }).fill("尚未保存的楼层");
   await page.locator('nav a[href="/manage/home"]').click();
-  const modal = page.locator(".operation-page");
+  const modal = page.getByRole("dialog");
   await expect(modal.getByRole("heading")).toHaveText("离开地图编辑");
   await modal.getByRole("button", { name: "取消", exact: true }).click();
   await expect(page).toHaveURL(/\/manage\/map$/);
@@ -297,11 +299,11 @@ test("reloading an operation never executes it and required fields use project f
   await page.goto('/shop/cart');
   await page.getByRole('button', { name: '加购苹果', exact: true }).click();
   await expect(page.locator('.cart-item').first()).toBeVisible();
-  await page.getByRole('button', { name: '清空购物车', exact: true }).click();
+  await page.getByRole('button', { name: '确认结算 →', exact: true }).click();
   await expect(page).toHaveURL(/operation=/);
   await page.reload();
   await expect(page.locator('.operation-page')).toContainText('操作已失效');
-  await expect(page.getByRole('button', { name: '确认清空', exact: true })).toHaveCount(0);
+  await expect(page.locator('.operation-page').getByRole('button', { name: '确认结算', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '返回原页面', exact: true }).click();
   await expect(page.locator('.cart-item').first()).toBeVisible();
 });

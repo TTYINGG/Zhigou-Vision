@@ -49,7 +49,7 @@ function navigated(router) {
 test('operation approval returns to the source before executing and cannot be replayed', async () => {
   const { router, ask, cleanup } = await routedConfirmation();
   const opened = navigated(router);
-  const result = ask('结算？');
+  const result = ask('结算？', { presentation: 'page' });
   await opened;
   assert.ok(router.currentRoute.value.query.operation);
   settleConfirmation(true);
@@ -64,9 +64,19 @@ test('operation approval returns to the source before executing and cannot be re
 test('browser back cancels a pending operation', async () => {
   const { router, ask, cleanup } = await routedConfirmation();
   const opened = navigated(router);
-  const result = ask('删除？');
+  const result = ask('删除？', { presentation: 'page' });
   await opened;
   router.back();
+  assert.equal(await result, false);
+  cleanup();
+});
+
+ test('simple confirmations stay on the current page even with a router', async () => {
+  const { router, ask, cleanup } = await routedConfirmation();
+  const result = ask('清空购物车？');
+  assert.equal(confirmation.value.presentation, 'dialog');
+  assert.equal(router.currentRoute.value.fullPath, '/cart');
+  settleConfirmation(false);
   assert.equal(await result, false);
   cleanup();
 });

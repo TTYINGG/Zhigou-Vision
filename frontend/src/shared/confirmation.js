@@ -48,10 +48,11 @@ export function useConfirm() {
         confirmText: "确认继续",
         cancelText: "取消",
         danger: false,
+        presentation: "dialog",
         ...options,
         message,
       };
-      if (router) {
+      if (router && confirmation.value.presentation === "page") {
         const route = router.currentRoute.value;
         router.push({ path: route.path, query: { ...route.query, [operationQuery]: id }, hash: route.hash })
           .then((failure) => { if (failure && pending?.id === id) finish(false); })

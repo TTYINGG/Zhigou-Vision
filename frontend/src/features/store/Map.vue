@@ -1,7 +1,7 @@
 <script setup>
 import { useConfirm } from "@/shared/confirmation";
 import { computed, ref, onMounted, onUnmounted, watch } from "vue";
-import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
+import { useRoute, onBeforeRouteLeave } from "vue-router";
 import { api, notify } from "@/shared/api";
 import StoreModel from "@/shared/components/StoreModel.vue";
 const confirmAction = useConfirm();
@@ -251,21 +251,10 @@ function beforeUnload(e) {
     e.returnValue = "";
   }
 }
-const router = useRouter();
-let leavingConfirmed = false;
-onBeforeRouteLeave((to) => {
-  if (!dirty.value || leavingConfirmed) return true;
-  // Stop this navigation before opening the operation page. Resume only
-  // after its own history entry has been closed and the user has approved.
-  confirmAction("地图有未保存修改，确认离开？", { title: "离开地图编辑", confirmText: "放弃修改并离开", danger: true })
-    .then(async (accepted) => {
-      if (!accepted) return;
-      leavingConfirmed = true;
-      try { await router.push(to.fullPath); }
-      finally { leavingConfirmed = false; }
-    });
-  return false;
-});
+onBeforeRouteLeave(() => !dirty.value || confirmAction(
+  "地图有未保存修改，确认离开？",
+  { title: "离开地图编辑", confirmText: "放弃修改并离开", danger: true },
+));
 onMounted(() => {
   load();
   window.addEventListener("beforeunload", beforeUnload);

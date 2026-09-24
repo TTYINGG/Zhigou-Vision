@@ -4,6 +4,7 @@ import { useRoute } from "vue-router";
 import { notice, notify } from "@/shared/api";
 import { operationQuery } from "@/shared/confirmation";
 import OperationPage from "@/shared/components/OperationPage.vue";
+import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
 const route = useRoute();
 const operating = computed(() => !!route.query[operationQuery]);
 function invalid(event) {
@@ -27,6 +28,7 @@ function invalid(event) {
 <template>
   <div v-show="!operating" :inert="operating" @invalid.capture="invalid"><RouterView /></div>
   <OperationPage v-if="operating" />
+  <ConfirmDialog />
   <div
     v-if="notice.text && !operating"
     class="toast"
