@@ -6,6 +6,7 @@ const props = defineProps(["layout", "floorId", "selected", "level"]),
 const canvas = ref(null);
 let model,
   observer,
+  motionPreference,
   drag = null;
 function update() {
   if (model) {
@@ -13,6 +14,10 @@ function update() {
     model.setFloor(props.floorId);
     model.select(props.selected, props.level || null);
   }
+}
+function updateAnimation() {
+  model?.stopAnimation();
+  if (!document.hidden && !motionPreference?.matches) model?.startAnimation();
 }
 function resize() {
   const rect = canvas.value.getBoundingClientRect(),
@@ -51,10 +56,19 @@ function up(e) {
 onMounted(() => {
   model = new window.StoreModel(canvas.value.getContext("2d"), 1, 1);
   update();
+  motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+  motionPreference.addEventListener("change", updateAnimation);
+  document.addEventListener("visibilitychange", updateAnimation);
+  updateAnimation();
   observer = new ResizeObserver(resize);
   observer.observe(canvas.value);
 });
-onUnmounted(() => observer?.disconnect());
+onUnmounted(() => {
+  observer?.disconnect();
+  model?.stopAnimation();
+  motionPreference?.removeEventListener("change", updateAnimation);
+  document.removeEventListener("visibilitychange", updateAnimation);
+});
 watch(
   () => [props.layout, props.floorId, props.selected, props.level],
   update,

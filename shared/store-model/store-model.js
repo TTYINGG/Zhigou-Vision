@@ -81,6 +81,11 @@
       this.yaw = -0.45; this.tilt = 0.63; this.zoom = 1;
       this.layout = null; this.shelfId = null; this.level = null; this.hits = [];
     }
+    startAnimation() {
+      this.stopAnimation();
+      this.animationTimer = setInterval(() => { if (this.shelfId) this.draw(); }, 80);
+    }
+    stopAnimation() { clearInterval(this.animationTimer); this.animationTimer = null; }
     resize(width, height) { this.width = width; this.height = height; this.draw(); }
     setLayout(layout) { this.layout = layout; if (!(layout.floors || []).some(floor => floor.id === this.floorId)) this.floorId = (layout.floors || [])[0]?.id || "floor-1"; this.draw(); }
     setFloor(id) { this.floorId = id; this.shelfId = null; this.level = null; this.draw(); }
@@ -118,13 +123,13 @@
       if (fill) { ctx.fillStyle = fill; ctx.fill(); }
       if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth || 1; ctx.stroke(); }
     }
-    box(x, y, z, width, height, depth, color, faces, shelfId) {
+    box(x, y, z, width, height, depth, color, faces, shelfId, highlighted = false) {
       const object = this.objectById.get(shelfId);
       const vertices = [[x,y,z],[x+width,y,z],[x+width,y,z+depth],[x,y,z+depth],
         [x,y+height,z],[x+width,y+height,z],[x+width,y+height,z+depth],[x,y+height,z+depth]].map(point => this.objectPoint(...point,object));
       [[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0],[4,7,6,5],[0,1,2,3]].forEach((indices, index) => {
         const worldPoints = indices.map(i => vertices[i]);
-        faces.push({worldPoints, plane:planeOf(worldPoints), color: shade(color, [0.75,0.87,0.94,0.8,1.08,.65][index]), shelfId});
+        faces.push({worldPoints, plane:planeOf(worldPoints), color: shade(color, [0.75,0.87,0.94,0.8,1.08,.65][index]), shelfId, highlighted});
       });
     }
     draw() {
@@ -159,18 +164,18 @@
       layout.shelves.forEach(shelf => {
         const project=(x,y,z)=>this.objectProject(x,y,z,shelf);
         const selected = shelf.id === this.shelfId;
-        const color = selected ? "#edab43" : shelf.color;
+        const color = selected ? "#16b8cc" : shelf.color;
         const {x,z,width,depth,height,levels} = shelf;
         if(shelf.kind === "fridge") this.box(x,0,z,width,height,.1,"#8fb2b9",faces,shelf.id);
         if(shelf.kind === "double") this.box(x+width/2-.04,0,z,.08,height,depth,"#9cae93",faces,shelf.id);
-        this.polygon([[x-.25,0.01,z-.25],[x+width+.25,0.01,z-.25],[x+width+.25,0.01,z+depth+.25],[x-.25,0.01,z+depth+.25]].map(p=>project(...p)), selected ? "#f8e5b8" : "#d6e1d4", selected ? "#d79023" : null, 2);
+        this.polygon([[x-.25,0.01,z-.25],[x+width+.25,0.01,z-.25],[x+width+.25,0.01,z+depth+.25],[x-.25,0.01,z+depth+.25]].map(p=>project(...p)), selected ? "#c6f4fa" : "#d6e1d4", selected ? "#0891b2" : null, 2);
         // Four uprights and a board for every level; level one is at the bottom.
         [[x,z],[x+width-.09,z],[x,z+depth-.09],[x+width-.09,z+depth-.09]].forEach(([px,pz]) => this.box(px,0,pz,.09,height,.09,"#648171",faces,shelf.id));
         for (let level=1;level<=levels;level++) {
           const bottom=Math.min(.12,height*.08), pitch=(height-bottom)/levels;
           const boardHeight=Math.min(.08,pitch*.16), base=bottom+(level-1)*pitch;
           const targeted = selected && level === this.level;
-          this.box(x,base,z,width,boardHeight,depth,targeted ? "#ffba42" : "#c2d1bb",faces,shelf.id);
+          this.box(x,base,z,width,boardHeight,depth,targeted ? "#ffb300" : selected ? "#16b8cc" : "#c2d1bb",faces,shelf.id,targeted || (selected && !this.level));
           const columns = width < 1.2 ? 1 : 4, padding = Math.max(.11,Math.min(.16,width*.1));
           for (let column=0;column<columns;column++) {
             const boxWidth = (width-2*padding)/columns*.8;
@@ -179,12 +184,9 @@
             const spans=shelf.kind==='double'
               ? [[start,Math.min(end,x+width/2-.05)],[Math.max(start,x+width/2+.05),end]]
               : [[start,end]];
-            spans.forEach(([left,right])=>{if(right-left>EPSILON)this.box(left,base+boardHeight,z+inset,right-left,(pitch-boardHeight)*.72,depth-2*inset,targeted ? "#ffae32" : color,faces,shelf.id);});
+            spans.forEach(([left,right])=>{if(right-left>EPSILON)this.box(left,base+boardHeight,z+inset,right-left,(pitch-boardHeight)*.72,depth-2*inset,targeted ? "#ffb300" : color,faces,shelf.id,targeted || (selected && !this.level));});
           }
-          if (targeted) labels.push({point:project(x+width/2,base+.3,z+depth+.5),text:`第 ${level} 层`,highlight:true});
         }
-        labels.push({point:project(x+width/2,.05,z+depth+.25),text:'正面',highlight:selected});
-        labels.push({point:project(x+width/2,height+.35,z+depth/2),text:shelf.name.replace("货架",""),highlight:selected});
       });
       const geometryKey=JSON.stringify([layout.shelves,layout.walls,layout.fixtures,this.shelfId,this.level]);
       if(geometryKey!==this.geometryKey){this.geometryTree=buildTree(faces);this.geometryKey=geometryKey;}
@@ -194,6 +196,11 @@
         const points=face.worldPoints.map(p=>project(p.x,p.y,p.z));
         // No fragment outlines: split edges are internal, not physical seams.
         this.polygon(points,face.color);
+        if (face.highlighted) {
+          // Tint the visible surfaces only; preserve depth and a steady base colour.
+          const pulse = this.animationTimer ? (1 - Math.cos(Date.now() * Math.PI * 2 / 2800)) / 2 : 0.5;
+          this.polygon(points, `rgba(255,255,210,${0.08 + pulse * 0.48})`);
+        }
         this.hits.push({id:face.shelfId,points});
       });
       ctx.globalAlpha = 1;

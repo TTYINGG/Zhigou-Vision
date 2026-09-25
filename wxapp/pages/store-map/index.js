@@ -8,15 +8,16 @@ Page({
     this.createSelectorQuery().select("#store-model").fields({node:true,size:true}).exec(result=>{
       if(this.disposed)return;
       if(!result[0] || !result[0].node){this.setData({loading:false,error:"画布初始化失败，请升级微信后重试"});return;}
-      this.canvas=result[0].node;this.canvasWidth=result[0].width;this.canvasHeight=result[0].height;
+      this.visible = this.visible !== false;this.canvas=result[0].node;this.canvasWidth=result[0].width;this.canvasHeight=result[0].height;
       const ratio=Math.min((wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()).pixelRatio || 1,2);
       this.canvas.width=this.canvasWidth*ratio;this.canvas.height=this.canvasHeight*ratio;
       const ctx=this.canvas.getContext("2d");ctx.scale(ratio,ratio);
-      this.model=new StoreModel(ctx,this.canvasWidth,this.canvasHeight);this.loadMap();
+      this.model=new StoreModel(ctx,this.canvasWidth,this.canvasHeight);if(this.visible)this.model.startAnimation();this.loadMap();
     });
   },
-  onShow(){if(this.model)this.loadMap();},
-  onUnload(){this.disposed=true;this.model=null;this.canvas=null;},
+  onShow(){this.visible=true;if(this.model){this.model.startAnimation();this.loadMap();}},
+  onHide(){this.visible=false;if(this.model)this.model.stopAnimation();},
+  onUnload(){this.disposed=true;if(this.model)this.model.stopAnimation();this.model=null;this.canvas=null;},
   loadMap() {
     if(!this.model){this.onReady();return;}
     this.setData({loading:true,error:""});
@@ -41,7 +42,7 @@ Page({
   updateFloorState(){this.setData({floorIndex:Math.max(0,this.data.floors.findIndex(floor=>floor.id===this.model.floorId)),visibleShelves:this.data.shelves.filter(shelf=>shelf.floor_id===this.model.floorId)});},
   chooseShelf(event){this.selectShelf(event.currentTarget.dataset.id);},
   selectShelf(id){const shelf=this.data.shelves.find(item=>item.id===id);if(!shelf)return;this.model.select(id,null);this.setData({selected:null,selectedShelf:shelf});this.filterProducts();},
-  showAll(){this.setData({selectedShelf:null});this.filterProducts();},
+  showAll(){this.model.select(null,null);this.setData({selected:null,selectedShelf:null});this.filterProducts();},
   touchStart(event){const touch=event.touches[0];this.drag={x:touch.x,y:touch.y,startX:touch.x,startY:touch.y,moved:false};if(event.touches.length>1)this.pinchDistance=Math.hypot(event.touches[1].x-touch.x,event.touches[1].y-touch.y);},
   touchMove(event){
     if(!this.model||!this.drag)return;

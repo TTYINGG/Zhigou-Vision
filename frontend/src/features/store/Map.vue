@@ -21,6 +21,7 @@ const route = useRoute(),
   baseline = ref(""),
   kind = ref("shelves");
 const snapToGrid = ref(true);
+const locatedProduct = ref(null);
 let dragging = null;
 const palette = [
   { key: "standard", group: "shelves", label: "标准单面货架", note: "常温商品 · 3 层", color: "#81a996", width: 2.4, depth: 0.9, height: 2.1, levels: 3 },
@@ -69,8 +70,13 @@ function mapPoint(event, svg) {
     z: ((event.clientY - rect.top) / rect.height) * (floor.value.depth + 2) - 1,
   };
 }
+function selectObject(id) {
+  selected.value = id;
+  level.value = null;
+  locatedProduct.value = null;
+}
 function startDrag(event, item) {
-  selected.value = item.id;
+  selectObject(item.id);
   if (!editable || view.value !== "2d") return;
   const svg = event.currentTarget.ownerSVGElement;
   const point = mapPoint(event, svg);
@@ -97,7 +103,7 @@ async function load(force = false) {
     layout.value = JSON.parse(JSON.stringify(data.value.layout));
     baseline.value = JSON.stringify(layout.value);
     floorId.value = layout.value.floors[0].id;
-    selected.value = "";
+    selectObject("");
     error.value = "";
     if (search.value && matches.value[0]) locate(matches.value[0]);
   } catch (e) {
@@ -105,6 +111,7 @@ async function load(force = false) {
   }
 }
 function locate(p) {
+  locatedProduct.value = p;
   if (p.map_floor_id) floorId.value = p.map_floor_id;
   selected.value = p.map_shelf_id || "";
   level.value = p.map_level;
@@ -277,7 +284,7 @@ watch(
       <select v-model="view" aria-label="地图视图">
         <option value="3d">三维视图</option>
         <option value="2d">平面视图</option></select
-      ><select v-model="floorId" aria-label="选择楼层">
+      ><select v-model="floorId" aria-label="选择楼层" @change="selectObject('')">
         <option v-for="f in layout.floors" :key="f.id" :value="f.id">
           {{ f.name }}
         </option></select
@@ -306,16 +313,20 @@ watch(
     </p>
     <div class="map-layout">
       <section class="panel map-canvas">
+        <div class="map-location" role="status" aria-live="polite">
+          <strong>{{ locatedProduct?.name || object?.name || '商品位置' }}</strong>
+          <span v-if="locatedProduct">{{ locatedProduct.map_message || locatedProduct.location_display || '商品尚未配置位置' }}</span>
+          <span v-else-if="object">{{ floor?.name }} · {{ object.zone }} · {{ object.name }}<template v-if="object.levels"> · 共 {{ object.levels }} 层</template></span>
+          <span v-else>选择商品或货架，查看具体位置</span>
+          <small v-if="selected">青蓝色：目标货架 · 金黄色：商品所在层 · 层数从下往上计算</small>
+        </div>
         <StoreModel
           v-if="view === `3d`"
           :layout="layout"
           :floor-id="floorId"
           :selected="selected"
           :level="level"
-          @select="
-            selected = $event;
-            level = null;
-          "
+          @select="selectObject"
         /><svg
           v-else-if="floor"
           :viewBox="`-1 -1 ${floor.width + 2} ${floor.depth + 2}`"
@@ -355,8 +366,8 @@ watch(
             tabindex="0"
             role="button"
             :aria-label="o.name"
-            @click="selected = o.id"
-            @keydown.enter="selected = o.id"
+            @click="selectObject(o.id)"
+            @keydown.enter="selectObject(o.id)"
             @pointerdown="startDrag($event, o)"
             :transform="transform(o)"
             class="map-object"
@@ -366,22 +377,13 @@ watch(
               :y="o.z"
               :width="o.width"
               :height="o.depth"
-              :fill="o.color"
-              :class="{ 'map-fixture': layout.fixtures?.some((fixture) => fixture.id === o.id) }"
+              :fill="selected === o.id ? '#16b8cc' : o.color"
+              :class="{ 'map-selected': selected === o.id, 'map-fixture': layout.fixtures?.some((fixture) => fixture.id === o.id) }"
               :stroke="selected === o.id ? '#103c2a' : '#ffffff'"
               :stroke-width="selected === o.id ? 0.13 : 0.04"
               rx=".08"
             />
-            <text
-              :x="o.x + o.width / 2"
-              :y="o.z + o.depth / 2"
-              text-anchor="middle"
-              dominant-baseline="middle"
-              font-size=".3"
-              fill="#163b2a"
-            >
-              {{ o.name }}
-            </text>
+
           </g>
           <g v-if="layout.entrance.floor_id === floorId">
             <circle
@@ -557,3 +559,12 @@ watch(
   ></template>
   <p v-else-if="!error" class="empty">正在加载门店地图…</p>
 </template>
+
+<style scoped>
+.map-canvas { flex-direction: column; align-items: stretch; }
+.map-location { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; margin-bottom: 12px; background: #effbfc; border: 1px solid #b5e5eb; border-radius: 12px; color: #164e63; overflow-wrap: anywhere; }
+.map-location small { color: #526975; }
+.map-selected { animation: shelf-pulse 2.8s ease-in-out infinite; }
+@keyframes shelf-pulse { 0%, 100% { fill: #16b8cc; } 50% { fill: #a5f3fc; } }
+@media (prefers-reduced-motion: reduce) { .map-selected { animation: none; } }
+</style>
