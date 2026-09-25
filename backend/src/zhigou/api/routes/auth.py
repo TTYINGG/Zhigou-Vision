@@ -7,6 +7,7 @@ All web pages are owned by frontend/. No Flask or template renderer is used here
 from fastapi import APIRouter
 
 from zhigou.api.http import g, jsonify, request, status_response
+from zhigou.api.browser_session import authentication_token, browser_cookie_name
 from zhigou.infrastructure.database import DEFAULT_USER_ID, AccountDisabledError, InvalidCredentialsError
 
 
@@ -35,16 +36,11 @@ def register_routes(
                 runtime._device_bound = False
                 runtime._active_user_id = DEFAULT_USER_ID
                 runtime._device_owner_session = None
-        token = request.headers.get("X-User-Token") or request.cookies.get(
-            "smartcart_session"
-        )
-        auth = request.headers.get("Authorization", "")
-        if auth.lower().startswith("bearer "):
-            token = auth[7:].strip()
+        token = authentication_token()
         if token:
             database.revoke_session(token)
         response = jsonify({"ok": True})
-        response.delete_cookie("smartcart_session", path="/")
+        response.delete_cookie(browser_cookie_name(), path="/")
         return response
 
     @router.post("/api/auth/login")
@@ -85,7 +81,7 @@ def register_routes(
         )
         if payload.get("browser_session") is True:
             response.set_cookie(
-                "smartcart_session",
+                browser_cookie_name(),
                 result["token"],
                 httponly=True,
                 secure=request.is_secure,

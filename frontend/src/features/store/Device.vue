@@ -1,6 +1,6 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from "vue";
-import { api, post, act } from "@/shared/api";
+import { api, post, act, browserMediaUrl } from "@/shared/api";
 const data = ref(null),
   state = ref(null),
   error = ref(""),
@@ -20,8 +20,8 @@ async function load() {
         && !a.video?.stale && a.video?.stage === "streaming";
       const usb = b.camera?.available && !b.camera?.stale;
       frame.value = b.device?.cart_binding === "busy" ? ""
-        : wifi ? `/api/video/frame?t=${Date.now()}`
-          : usb ? `/api/camera/frame?t=${Date.now()}` : "";
+        : wifi ? browserMediaUrl(`/api/video/frame?t=${Date.now()}`)
+          : usb ? browserMediaUrl(`/api/camera/frame?t=${Date.now()}`) : "";
       frameError.value = false;
     }
   } catch (e) {

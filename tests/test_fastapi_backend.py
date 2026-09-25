@@ -25,6 +25,80 @@ def auth(accounts, role="user"):
     return {"X-User-Token": accounts[role]["token"]}
 
 
+def test_browser_tabs_share_cookie_jar_but_not_identity(env):
+    _, c, _ = env
+    tabs = {role: {"X-Browser-Session": str(index) * 32}
+            for index, role in enumerate(("user", "merchant", "admin"), 1)}
+    for role, headers in tabs.items():
+        r = c.post("/api/auth/login", headers=headers, json={
+            "identifier": "test_" + role, "password": "test-password-123",
+            "browser_session": True,
+        })
+        assert r.status_code == 200
+        assert "HttpOnly" in r.headers["set-cookie"]
+        assert "smartcart_tab_" in r.headers["set-cookie"]
+    for role, headers in tabs.items():
+        assert c.get("/api/auth/me", headers=headers).json()["user"]["role"] == role
+    assert c.get("/api/admin/users", headers=tabs["user"]).status_code == 403
+    assert c.get("/api/admin/users", headers=tabs["merchant"]).status_code == 403
+    assert c.get("/api/admin/users", headers=tabs["admin"]).status_code == 200
+    assert c.post("/api/auth/logout", headers=tabs["merchant"], json={}).status_code == 200
+    assert c.get("/api/state", headers=tabs["merchant"]).status_code == 401
+    for role in ("user", "admin"):
+        assert c.get("/api/auth/me", headers=tabs[role]).json()["user"]["role"] == role
+    # Image requests cannot carry custom headers, but can select an HttpOnly cookie.
+    selector = tabs["user"]["X-Browser-Session"]
+    assert c.get("/api/camera/frame", params={"browser_session": selector}).status_code == 404
+    assert c.get("/api/camera/frame", params={"browser_session": "4" * 32}).status_code == 401
+
+
+def test_explicit_browser_tab_never_falls_back_to_shared_cookie(env):
+    _, c, _ = env
+    c.post("/api/auth/login", json={"identifier": "test_admin",
+           "password": "test-password-123", "browser_session": True})
+    assert c.get("/api/admin/users").status_code == 200
+    assert c.get("/api/admin/users", headers={"X-Browser-Session": "5" * 32}).status_code == 401
+    for selector in ("", "bad/id", "a" * 300):
+        assert c.get("/api/state", headers={"X-Browser-Session": selector}).status_code == 400
+    assert c.get("/api/admin/users", params={"browser_session": "5" * 32}).status_code == 400
+
+
+def test_browser_tab_cart_and_device_ownership(env):
+    import hashlib
+
+    app, c, _ = env
+    logins = []
+    for index, role in enumerate(("user", "merchant"), 1):
+        headers = {"X-Browser-Session": str(index) * 32}
+        response = c.post("/api/auth/login", headers=headers, json={
+            "identifier": "test_" + role, "password": "test-password-123",
+            "browser_session": True,
+        })
+        logins.append((headers, response.json()))
+    product = c.get("/api/products").json()["products"][0]
+
+    def add(index):
+        return c.post(f"/api/cart/items/{product['id']}/add",
+                      headers=logins[index][0], json={}).status_code
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert all(status == 200 for status in pool.map(add, [0, 1, 0, 1, 0]))
+    for index, quantity in enumerate((3, 2)):
+        assert c.get("/api/state", headers=logins[index][0]).json()["cart"]["item_count"] == quantity
+    runtime = app.extensions["cart_runtime"]
+    runtime._active_user_id = logins[0][1]["user"]["id"]
+    runtime._device_owner_session = hashlib.sha256(logins[0][1]["token"].encode()).hexdigest()
+    runtime._device_bound = True
+    for index, expected in enumerate((404, 409)):
+        assert c.get("/api/camera/frame", params={
+            "browser_session": logins[index][0]["X-Browser-Session"],
+        }).status_code == expected
+    c.post("/api/auth/logout", headers=logins[1][0], json={})
+    assert runtime._device_bound
+    c.post("/api/auth/logout", headers=logins[0][0], json={})
+    assert not runtime._device_bound
+
+
 def test_native_app_contract(env):
     app, client, accounts = env
     assert isinstance(app, FastAPI)

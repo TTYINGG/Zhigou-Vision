@@ -2,7 +2,7 @@
 import { useConfirm } from "@/shared/confirmation";
 import { computed, ref, onMounted } from "vue";
 import { useRoute } from "vue-router";
-import { api, post, act, session } from "@/shared/api";
+import { api, post, act, session, browserSessionHeaders } from "@/shared/api";
 import { roles } from "@/app/navigation";
 import { management } from "@/features/store/management";
 import DataTable from "@/shared/components/DataTable.vue";
@@ -103,6 +103,7 @@ async function uploadProductImage(productId, file) {
     method: "POST",
     body,
     credentials: "include",
+    headers: browserSessionHeaders(),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || "图片上传失败");

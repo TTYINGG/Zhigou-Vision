@@ -1,4 +1,6 @@
 import { reactive } from "vue";
+import { browserSessionReady, browserSessionHeaders } from "./browser-session";
+export { browserMediaUrl, browserSessionHeaders } from "./browser-session";
 export const session = reactive({ user: null, ready: false });
 export const notice = reactive({ text: "", error: false });
 let timer;
@@ -10,6 +12,7 @@ export function notify(text, error = false) {
   }, 5500);
 }
 export async function api(path, options = {}) {
+  await browserSessionReady;
   const { body, ...rest } = options;
   const response = await fetch(`/api${path}`, {
     credentials: "include",
@@ -17,6 +20,7 @@ export async function api(path, options = {}) {
     headers: {
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...rest.headers,
+      ...browserSessionHeaders(),
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });

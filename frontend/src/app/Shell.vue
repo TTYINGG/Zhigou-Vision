@@ -146,6 +146,7 @@ function go(path) {
             <p v-if="!results.length">没有找到相关功能</p>
           </div>
         </div>
+        <span class="session-identity" :title="`${session.user?.username} · ${roles[session.user?.role]}`">{{ session.user?.username }} · {{ roles[session.user?.role] }}</span>
         <RouterLink
           to="/account/profile"
           class="avatar"

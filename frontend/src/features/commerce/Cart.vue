@@ -2,7 +2,7 @@
 import { useConfirm } from "@/shared/confirmation";
 import { computed, ref, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
-import { api, post, act, money } from "@/shared/api";
+import { api, post, act, money, browserMediaUrl } from "@/shared/api";
 import { productImage, fallbackImage } from "@/shared/assets";
 import ShoppingAssistant from "@/shared/components/ShoppingAssistant.vue";
 const confirmAction = useConfirm();
@@ -43,9 +43,9 @@ async function load() {
       const usb = data.camera?.available && !data.camera?.stale;
       const nextFrame = ownsDevice && wifi
         ? (frameSource.value === "WiFi 实时画面" && frame.value && !frameError.value
-          ? frame.value : `/api/video/stream?t=${Date.now()}`)
+          ? frame.value : browserMediaUrl(`/api/video/stream?t=${Date.now()}`))
         : ownsDevice && usb
-          ? `/api/camera/frame?sequence=${data.camera.sequence}&t=${Date.now()}`
+          ? browserMediaUrl(`/api/camera/frame?sequence=${data.camera.sequence}&t=${Date.now()}`)
           : "";
       if (frame.value !== nextFrame) frameError.value = false;
       frame.value = nextFrame;

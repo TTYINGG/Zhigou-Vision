@@ -19,6 +19,7 @@ from starlette.responses import JSONResponse
 from zhigou.core.access_control import allowed_roles
 from zhigou.core.settings import Settings
 from zhigou.api.http import Response, g, jsonify, request, request_context, status_response
+from zhigou.api.browser_session import authentication_token
 from zhigou.application.runtime import (
     APP_BUILD_ID,
     VIDEO_CONTROL_COMMANDS,
@@ -244,12 +245,7 @@ def create_app(
     def authenticated_user():
         if hasattr(g, "authenticated_user"):
             return g.authenticated_user
-        token = request.headers.get("X-User-Token")
-        if not token:
-            authorization = request.headers.get("Authorization", "")
-            if authorization.lower().startswith("bearer "):
-                token = authorization[7:].strip()
-        token = token or request.cookies.get("smartcart_session")
+        token = authentication_token()
         g.device_client_id = hashlib.sha256(token.encode("utf-8")).hexdigest() if token else None
         g.authenticated_user = database.get_user_by_token(token) if token else None
         return g.authenticated_user
@@ -266,7 +262,7 @@ def create_app(
         allow_origins=origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "HEAD"],
-        allow_headers=["Content-Type", "Authorization", "X-User-Token"],
+        allow_headers=["Content-Type", "Authorization", "X-User-Token", "X-Browser-Session"],
         expose_headers=["X-Video-Sequence", "X-Video-Width", "X-Video-Height"],
     )
 

@@ -10,6 +10,7 @@ import {
 } from "lucide-vue-next";
 import { post, restoreSession, session } from "@/shared/api";
 import { safeNext } from "@/app/navigation";
+import { keepsSessionOnReload } from "@/shared/browser-session";
 const route = useRoute(),
   router = useRouter(),
   register = ref(false),
@@ -61,7 +62,7 @@ async function submit() {
       <div class="login-box">
         <span class="role-badge">欢迎来到智购视界</span>
         <h2>{{ register ? "创建购物账号" : "登录你的工作空间" }}</h2>
-        <p class="muted">登录后，将根据账号角色展示专属功能。</p>
+        <p class="muted">每个标签页可独立登录不同账号。{{ keepsSessionOnReload ? '刷新后保持登录。' : '当前环境刷新后需重新登录；使用 localhost 或 HTTPS 可保持登录。' }}</p>
         <form @submit.prevent="submit">
           <label
             >账号或手机号<input
