@@ -81,11 +81,27 @@
       this.yaw = -0.45; this.tilt = 0.63; this.zoom = 1;
       this.layout = null; this.shelfId = null; this.level = null; this.hits = [];
     }
-    startAnimation() {
+    startAnimation(host) {
       this.stopAnimation();
-      this.animationTimer = setInterval(() => { if (this.shelfId) this.draw(); }, 80);
+      if (!host?.requestAnimationFrame || !host?.cancelAnimationFrame) return;
+      this.animationHost = host;
+      let lastDraw = -Infinity;
+      const frame = timestamp => {
+        if (this.animationHost !== host) return;
+        if (this.shelfId && timestamp - lastDraw >= 80) {
+          this.draw();
+          lastDraw = timestamp;
+        }
+        this.animationTimer = host.requestAnimationFrame(frame);
+      };
+      this.animationTimer = host.requestAnimationFrame(frame);
     }
-    stopAnimation() { clearInterval(this.animationTimer); this.animationTimer = null; }
+    stopAnimation() {
+      if (this.animationHost && this.animationTimer != null)
+        this.animationHost.cancelAnimationFrame(this.animationTimer);
+      this.animationHost = null;
+      this.animationTimer = null;
+    }
     resize(width, height) { this.width = width; this.height = height; this.draw(); }
     setLayout(layout) { this.layout = layout; if (!(layout.floors || []).some(floor => floor.id === this.floorId)) this.floorId = (layout.floors || [])[0]?.id || "floor-1"; this.draw(); }
     setFloor(id) { this.floorId = id; this.shelfId = null; this.level = null; this.draw(); }
@@ -198,7 +214,7 @@
         this.polygon(points,face.color);
         if (face.highlighted) {
           // Tint the visible surfaces only; preserve depth and a steady base colour.
-          const pulse = this.animationTimer ? (1 - Math.cos(Date.now() * Math.PI * 2 / 2800)) / 2 : 0.5;
+          const pulse = this.animationHost ? (1 - Math.cos(Date.now() * Math.PI * 2 / 2800)) / 2 : 0.5;
           this.polygon(points, `rgba(255,255,210,${0.08 + pulse * 0.48})`);
         }
         this.hits.push({id:face.shelfId,points});

@@ -215,7 +215,11 @@ test("merchant can place a product on a shelf and upload an optional picture", a
   await page.getByRole("button", { name: "保存地图修改", exact: true }).click();
   await page.reload();
   await page.getByLabel("地图视图").selectOption("2d");
-  await expect(page.locator("svg .map-object").filter({ hasText: "收银台" })).toBeVisible();
+  const checkout = page.locator("svg").getByRole("button", { name: /^收银台\d+$/ });
+  await expect(checkout).toBeVisible();
+  await expect(checkout.locator("text")).toHaveCount(0);
+  await checkout.click();
+  await expect(page.locator(".map-location")).toContainText("收银台");
 });
 
 test("shopping assistant asks before clearing a cart", async ({ page }) => {

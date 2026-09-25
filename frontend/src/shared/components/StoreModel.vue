@@ -17,7 +17,7 @@ function update() {
 }
 function updateAnimation() {
   model?.stopAnimation();
-  if (!document.hidden && !motionPreference?.matches) model?.startAnimation();
+  if (!document.hidden && !motionPreference?.matches) model?.startAnimation(window);
 }
 function resize() {
   const rect = canvas.value.getBoundingClientRect(),

@@ -12,10 +12,10 @@ Page({
       const ratio=Math.min((wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()).pixelRatio || 1,2);
       this.canvas.width=this.canvasWidth*ratio;this.canvas.height=this.canvasHeight*ratio;
       const ctx=this.canvas.getContext("2d");ctx.scale(ratio,ratio);
-      this.model=new StoreModel(ctx,this.canvasWidth,this.canvasHeight);if(this.visible)this.model.startAnimation();this.loadMap();
+      this.model=new StoreModel(ctx,this.canvasWidth,this.canvasHeight);if(this.visible)this.model.startAnimation(this.canvas);this.loadMap();
     });
   },
-  onShow(){this.visible=true;if(this.model){this.model.startAnimation();this.loadMap();}},
+  onShow(){this.visible=true;if(this.model){this.model.startAnimation(this.canvas);this.loadMap();}},
   onHide(){this.visible=false;if(this.model)this.model.stopAnimation();},
   onUnload(){this.disposed=true;if(this.model)this.model.stopAnimation();this.model=null;this.canvas=null;},
   loadMap() {
