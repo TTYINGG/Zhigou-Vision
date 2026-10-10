@@ -77,7 +77,7 @@ def install_openapi(app):
         }
         for path, operations in document["paths"].items():
             for method, operation in operations.items():
-                if method not in {"get", "post", "put", "delete", "head"}:
+                if method not in {"get", "post", "put", "patch", "delete", "head"}:
                     continue
                 if allowed_roles(path, method.upper()) is not None:
                     operation["security"] = [{"UserToken": []}]
@@ -87,7 +87,7 @@ def install_openapi(app):
                             "403": {"description": "当前角色无权限"},
                         }
                     )
-                if method in {"post", "put"}:
+                if method in {"post", "put", "patch"}:
                     if path == "/api/voice/transcribe":
                         content = {
                             "multipart/form-data": {

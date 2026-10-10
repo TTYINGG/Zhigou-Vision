@@ -972,6 +972,9 @@ class CartRuntime:
                 self._active_user_id, self._device_owner_session
             ))
         ):
+            tasks = getattr(self, "shopping_tasks", None)
+            if tasks:
+                tasks.close_rounds("session_invalid", uid=self._active_user_id, device_only=True)
             self._device_bound = False
             self._device_owner_session = None
 
@@ -1029,6 +1032,10 @@ class CartRuntime:
             if source == "serial" and not self.hardware_cart_ready():
                 return self._state_payload(ignored=True)
 
+            tasks = getattr(self, "shopping_tasks", None)
+            if source == "serial" and tasks and tasks.has_device_round(self._active_user_id):
+                return self._state_payload(ignored=True)
+
             if self.mode == "awaiting_clear":
                 if normalized_items:
                     return self._state_payload(ignored=True)
@@ -1067,15 +1074,24 @@ class CartRuntime:
             if source == "serial" and not self.hardware_cart_ready():
                 return self._state_payload(ignored=True)
 
-            if self.mode == "awaiting_clear":
-                return self._state_payload(ignored=True)
             if self.scan_events.contains(event["event_id"]):
+                return self._state_payload(ignored=True)
+            tasks = getattr(self, "shopping_tasks", None)
+            if source == "serial" and tasks and tasks.capture(self._active_user_id, self._device_owner_session, event):
+                self.scan_events.remember(event["event_id"])
+                self.message = "识别类别已进入任务核验队列，请确认具体 SKU。"
+                return self._state_payload(ignored=False)
+
+            if self.mode == "awaiting_clear":
                 return self._state_payload(ignored=True)
 
             try:
-                result = self.database.add_vision_item(
-                    event["label"], user_id=self.active_user_id
-                )
+                if source == "serial" and tasks:
+                    result = tasks.legacy_scan(self._active_user_id, event)
+                    if result is None:
+                        return self._state_payload(ignored=True)
+                else:
+                    result = self.database.add_vision_item(event["label"], user_id=self.active_user_id)
             except ValueError:
                 self.unknown_labels = [event["label"]]
                 raise
@@ -1087,6 +1103,11 @@ class CartRuntime:
 
     def process_heartbeat(self, payload, port):
         with self.lock:
+            previous_uptime = self.device.get("uptime_ms")
+            tasks = getattr(self, "shopping_tasks", None)
+            restarted = tasks.observe_heartbeat(payload["uptime_ms"]) if tasks else previous_uptime is not None and payload["uptime_ms"] < previous_uptime
+            if restarted:
+                self.scan_events = RecentScanEvents()
             now = datetime.now().isoformat(timespec="seconds")
             self._last_heartbeat_monotonic = self.clock()
             self.device.update(
@@ -1326,6 +1347,10 @@ class CartRuntime:
 
     def update_device(self, **values):
         with self.lock:
+            if values.get("connected") is False:
+                tasks = getattr(self, "shopping_tasks", None)
+                if tasks:
+                    tasks.close_rounds("device_disconnected", device_only=True)
             self.device.update(values)
             return dict(self.device)
 

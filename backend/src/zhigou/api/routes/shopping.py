@@ -154,7 +154,10 @@ def register_routes(
 
     @router.post("/api/checkout")
     def api_checkout():
-        current_user()
+        user = current_user()
+        tasks = getattr(runtime, "shopping_tasks", None)
+        if tasks and tasks.current(user["id"])["task"]:
+            return api_error("请先完成任务核对并通过任务入口下单", "RECONCILE_REQUIRED", 409)
         payload = request.get_json(silent=True)
         if payload is None:
             payload = {}
@@ -253,6 +256,9 @@ def register_routes(
             runtime._validate_device_binding()
             if runtime._device_bound and runtime.device_binding_for(user["id"], client_id) != "mine":
                 return api_error("只能释放当前账号绑定的设备", "DEVICE_BUSY", 409)
+            tasks = getattr(runtime, "shopping_tasks", None)
+            if tasks:
+                tasks.close_rounds("device_released", uid=user["id"], device_only=True)
             runtime._active_user_id = DEFAULT_USER_ID
             runtime._device_bound = False
             runtime._device_owner_session = None

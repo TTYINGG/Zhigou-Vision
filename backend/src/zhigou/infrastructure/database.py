@@ -1862,12 +1862,13 @@ class Database:
 
             return {"cart": self._get_cart(connection, user_id), "unknown_labels": unknown_labels}
 
-    def add_vision_item(self, label, quantity=1, user_id=DEFAULT_USER_ID):
+    def add_vision_item(self, label, quantity=1, user_id=DEFAULT_USER_ID, connection=None):
         self._validate_positive_quantity(quantity)
         if not isinstance(label, str) or not label:
             raise ValueError("vision product label must be a non-empty string")
 
-        with self._connect() as connection:
+        from contextlib import nullcontext
+        with (nullcontext(connection) if connection is not None else self._connect()) as connection:
             product = connection.execute(
                 """
                 SELECT id
@@ -2041,12 +2042,17 @@ class Database:
         with self._connect() as connection:
             connection.execute("DELETE FROM cart_items WHERE user_id = ?", (user_id,))
 
-    def checkout(self, checkout_token=None, user_id=DEFAULT_USER_ID):
+    def checkout(self, checkout_token=None, user_id=DEFAULT_USER_ID, connection=None):
         if checkout_token is not None and not isinstance(checkout_token, str):
             raise ValueError("checkout token must be a string")
         checkout_token = checkout_token.strip() if checkout_token else None
 
-        with self._connect() as connection:
+        from contextlib import nullcontext
+        external_transaction = connection is not None
+        with (nullcontext(connection) if external_transaction else self._connect()) as connection:
+            if not external_transaction and connection.execute("SELECT 1 FROM sqlite_master WHERE name='shopping_tasks'").fetchone():
+                if connection.execute("SELECT 1 FROM shopping_tasks WHERE user_id=? AND status IN ('active','awaiting_payment')", (user_id,)).fetchone():
+                    raise ValueError("RECONCILE_REQUIRED: 请通过任务核对后结算")
             if checkout_token:
                 existing = connection.execute(
                     "SELECT id FROM orders WHERE checkout_token = ? AND user_id = ?",

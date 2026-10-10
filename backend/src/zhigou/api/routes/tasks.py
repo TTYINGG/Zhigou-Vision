@@ -1,0 +1,154 @@
+"""Contract 1.0.1 task and merchant APIs; existing request context/authentication reused."""
+from fastapi import APIRouter
+from zhigou.api.http import g, jsonify, request, status_response
+from zhigou.domain.task_inputs import API_VERSION, TaskError, integer
+from zhigou.application.task_configuration import TaskConfigurationService
+
+
+def register_routes(app, *, current_user, tasks, database):
+    router = APIRouter(tags=["shopping tasks"])
+    configs = TaskConfigurationService(database)
+
+    def body():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            raise TaskError("请求必须为 JSON 对象")
+        return payload
+
+    def call(operation):
+        try:
+            result = operation()
+            payload, status = result if isinstance(result, tuple) else (result, 200)
+            return status_response(jsonify({"api_version": API_VERSION, **payload}), status)
+        except TaskError as exc:
+            return status_response(jsonify({"api_version": API_VERSION, "error": str(exc), "error_code": exc.code}), exc.status)
+
+    def uid():
+        return current_user()["id"]
+
+    def session():
+        current_user()
+        return getattr(g, "device_client_id", None)
+
+    def page():
+        try:
+            cursor = int(request.args.get("cursor", "0"))
+            limit = int(request.args.get("limit", "20"))
+        except (TypeError, ValueError):
+            raise TaskError("分页参数必须为整数")
+        return integer(cursor, "cursor", 0, 2**53-1), integer(limit, "limit", 1, 100)
+
+    @router.post("/api/shopping/tasks/preview")
+    def preview():
+        return call(lambda: tasks.preview(body()))
+
+    @router.post("/api/shopping/tasks")
+    def create():
+        return call(lambda: tasks.create(uid(), body()))
+
+    @router.get("/api/shopping/tasks/current")
+    def current():
+        return call(lambda: tasks.current(uid()))
+
+    @router.get("/api/shopping/tasks")
+    def history():
+        return call(lambda: tasks.page(uid(), *page()))
+
+    @router.get("/api/shopping/tasks/{tid}")
+    def detail(tid: int):
+        return call(lambda: tasks.detail(uid(), tid))
+
+    @router.patch("/api/shopping/tasks/{tid}")
+    def change(tid: int):
+        return call(lambda: tasks.change(uid(), tid, body()))
+
+    @router.post("/api/shopping/tasks/{tid}/cancel")
+    def cancel(tid: int):
+        return call(lambda: tasks.change(uid(), tid, body(), "cancel"))
+
+    @router.post("/api/shopping/tasks/{tid}/archive")
+    def archive(tid: int):
+        return call(lambda: tasks.change(uid(), tid, body(), "archive"))
+
+    @router.get("/api/shopping/tasks/{tid}/plans")
+    def plans(tid: int):
+        return call(lambda: tasks.page(uid(), *page(), tid))
+
+    @router.post("/api/shopping/tasks/{tid}/plans")
+    def plan(tid: int):
+        return call(lambda: tasks.plan(uid(), tid, body()))
+
+    @router.post("/api/shopping/tasks/{tid}/replan")
+    def replan(tid: int):
+        return call(lambda: tasks.plan(uid(), tid, body(), True))
+
+    @router.post("/api/shopping/tasks/{tid}/plans/{pid}/accept")
+    def accept(tid: int, pid: int):
+        return call(lambda: tasks.accept(uid(), tid, pid, body()))
+
+    @router.post("/api/shopping/tasks/{tid}/picked")
+    def picked(tid: int):
+        return call(lambda: tasks.picked(uid(), tid, body()))
+
+    @router.post("/api/shopping/tasks/{tid}/cart-items")
+    def cart_items(tid: int):
+        return call(lambda: tasks.cart_items(uid(), tid, body()))
+
+    @router.post("/api/shopping/tasks/{tid}/route")
+    def route(tid: int):
+        return call(lambda: configs.task_route(tasks, uid(), tid, body()))
+
+    @router.post("/api/shopping/tasks/{tid}/reconcile")
+    def reconcile(tid: int):
+        return call(lambda: tasks.reconcile(uid(), tid, body()))
+
+    @router.post("/api/shopping/tasks/{tid}/checkout")
+    def checkout(tid: int):
+        return call(lambda: tasks.checkout(uid(), tid, body()))
+
+    @router.get("/api/shopping/tasks/{tid}/result")
+    def result(tid: int):
+        return call(lambda: tasks.detail(uid(), tid, True))
+
+    @router.post("/api/shopping/tasks/{tid}/check-rounds")
+    def start_round(tid: int):
+        return call(lambda: tasks.start_round(uid(), tid, session(), body()))
+
+    @router.get("/api/shopping/check-rounds/{rid}/events")
+    def events(rid: int):
+        return call(lambda: tasks.events(uid(), rid, *page()))
+
+    @router.post("/api/shopping/check-rounds/{rid}/close")
+    def close_round(rid: int):
+        return call(lambda: tasks.close_round(uid(), rid, session(), body()))
+
+    @router.post("/api/shopping/check-events/{eid}/decision")
+    def decision(eid: int):
+        return call(lambda: tasks.decision(uid(), eid, session(), body()))
+
+    @router.get("/api/admin/products/{pid}/purchase-profile")
+    @router.put("/api/admin/products/{pid}/purchase-profile")
+    def profile(pid: int):
+        return call(lambda: configs.profile(pid, body() if request.method == "PUT" else None))
+
+    @router.get("/api/admin/products/{pid}/recognition-bindings")
+    @router.put("/api/admin/products/{pid}/recognition-bindings")
+    def bindings(pid: int):
+        return call(lambda: configs.bindings(pid, body() if request.method == "PUT" else None))
+
+    @router.get("/api/admin/shopping/supply-rules")
+    @router.put("/api/admin/shopping/supply-rules")
+    def supply_rules():
+        return call(lambda: configs.rules("supply", body() if request.method == "PUT" else None))
+
+    @router.get("/api/admin/shopping/substitution-rules")
+    @router.put("/api/admin/shopping/substitution-rules")
+    def substitution_rules():
+        return call(lambda: configs.rules("substitution", body() if request.method == "PUT" else None))
+
+    @router.get("/api/admin/store-navigation")
+    @router.put("/api/admin/store-navigation")
+    def navigation():
+        return call(lambda: configs.navigation(body() if request.method == "PUT" else None))
+
+    app.include_router(router)

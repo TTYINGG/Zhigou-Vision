@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 
@@ -50,10 +51,16 @@ def create_app(
         database_path = Path.cwd() / "smart_cart.db"
     database = Database(database_path)
     database.initialize()
-    initialize_layout_store(database)
+    try:
+        initialize_layout_store(database)
+    except (OSError, ValueError) as exc:
+        logging.getLogger("smartcart.api").warning("Store navigation unavailable; shopping remains enabled: %s", exc)
     initialize_knowledge(database)
     runtime = CartRuntime(database)
     runtime.require_device_binding = True
+    from zhigou.application.shopping_tasks import ShoppingTaskService
+    tasks = ShoppingTaskService(database, runtime)
+    runtime.shopping_tasks = tasks
     camera_store = camera_store or CameraFrameStore()
     if video_receiver is None:
         video_receiver = WiFiVideoReceiver(
@@ -124,6 +131,7 @@ def create_app(
     app.logger = logging.getLogger("smartcart.api")
     app.extensions["database"] = database
     app.extensions["cart_runtime"] = runtime
+    app.extensions["shopping_tasks"] = tasks
     app.extensions["camera_store"] = camera_store
     app.extensions["serial_reader"] = None
     app.extensions["video_receiver"] = video_receiver
@@ -261,7 +269,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "HEAD"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"],
         allow_headers=["Content-Type", "Authorization", "X-User-Token", "X-Browser-Session"],
         expose_headers=["X-Video-Sequence", "X-Video-Width", "X-Video-Height"],
     )
@@ -280,6 +288,14 @@ def create_app(
             {"error": "服务暂时不可用，请稍后重试", "error_code": "INTERNAL_ERROR"},
             status_code=500,
         )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(req, exc):
+        from fastapi.exception_handlers import request_validation_exception_handler
+        if req.url.path.startswith(("/api/shopping/tasks", "/api/shopping/check-rounds/", "/api/shopping/check-events/")) or req.url.path.endswith(("/purchase-profile", "/recognition-bindings")):
+            from zhigou.domain.task_inputs import API_VERSION
+            return JSONResponse({"error": "请求路径或参数类型无效", "error_code": "INVALID_REQUEST", "api_version": API_VERSION}, status_code=400)
+        return await request_validation_exception_handler(req, exc)
 
     from zhigou.api.routes.auth import register_routes as register_auth
 
@@ -358,6 +374,8 @@ def create_app(
     from zhigou.api.routes.inventory import register_routes as register_inventory
 
     register_inventory(app, api_error=api_error, database=database)
+    from zhigou.api.routes.tasks import register_routes as register_tasks
+    register_tasks(app, current_user=current_user, tasks=tasks, database=database)
     from zhigou.api.openapi import install_openapi
 
     install_openapi(app)
