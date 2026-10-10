@@ -3,6 +3,8 @@
   gap: 6rpx;
 }
 
+.order-pagination { display: grid; gap: 16rpx; text-align: center; padding: 24rpx 0; }
+
 .page-title {
   font-size: 42rpx;
   font-weight: 900;

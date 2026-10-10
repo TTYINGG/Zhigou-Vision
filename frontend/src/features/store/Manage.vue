@@ -1,8 +1,8 @@
 <script setup>
 import { useConfirm } from "@/shared/confirmation";
 import { computed, ref, onMounted } from "vue";
-import { useRoute } from "vue-router";
-import { api, post, act, session, browserSessionHeaders } from "@/shared/api";
+import { useRoute, onBeforeRouteLeave } from "vue-router";
+import { api, post, act, session } from "@/shared/api";
 import { roles } from "@/app/navigation";
 import { management } from "@/features/store/management";
 import DataTable from "@/shared/components/DataTable.vue";
@@ -21,6 +21,15 @@ const key = useRoute().path.split("/").pop(),
   imageFile = ref(null),
   formError = ref(""),
   detail = ref(null);
+const formBaseline = ref("");
+const draftDirty = computed(() => dialog.value && (JSON.stringify(form.value) !== formBaseline.value || imageFile.value));
+async function canDiscard() {
+  return !busy.value && (!draftDirty.value || await confirmAction("有未保存的修改，确认放弃？", { title: "放弃修改", confirmText: "放弃修改", danger: true }));
+}
+async function closeDialog() {
+  if (await canDiscard()) dialog.value = null;
+}
+onBeforeRouteLeave(() => !session.user || canDiscard());
 const rows = computed(() =>
   (data.value?.[config.key] || [])
     .map((r) => ({ ...r, roleLabel: roles[r.role] }))
@@ -73,7 +82,8 @@ async function load() {
     loading.value = false;
   }
 }
-function edit(mode, row = null) {
+async function edit(mode, row = null) {
+  if (busy.value || (dialog.value && !await canDiscard())) return;
   formError.value = "";
   dialog.value = { mode, row };
   form.value = {};
@@ -84,8 +94,10 @@ function edit(mode, row = null) {
       (f.type === "number" ? f.min || 0 : f.options?.[0]?.[0] || "");
   if (mode === "role") form.value = { role: row.role };
   if (mode === "stock") form.value = { change_quantity: 1, reason: "门店补货" };
+  formBaseline.value = JSON.stringify(form.value);
 }
 function chooseImage(event) {
+  if (busy.value) return;
   const file = event.target.files?.[0] || null;
   if (file && (!file.type.match(/^image\/(jpeg|png|webp)$/) || file.size > 3 * 1024 * 1024)) {
     formError.value = "请选择不超过 3 MB 的 JPG、PNG 或 WebP 图片";
@@ -99,23 +111,19 @@ function chooseImage(event) {
 async function uploadProductImage(productId, file) {
   const body = new FormData();
   body.append("file", file);
-  const response = await fetch(`/api/admin/products/${productId}/image`, {
-    method: "POST",
-    body,
-    credentials: "include",
-    headers: browserSessionHeaders(),
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || "图片上传失败");
+  return api(`/admin/products/${productId}/image`, { method: "POST", body });
 }
 async function save() {
+  if (busy.value || !dialog.value) return;
+  const submitted = { ...form.value };
+  const submittedImage = imageFile.value;
   busy.value = true;
   formError.value = "";
   try {
     const { mode, row } = dialog.value;
     let path = config.endpoint,
       method = row ? "PUT" : "POST",
-      body = { ...form.value };
+      body = submitted;
     if (mode === "stock") {
       if (!body.change_quantity) throw new Error("调整数量不能为0");
       path =
@@ -127,10 +135,10 @@ async function save() {
     else if (row) path += `/${row.id}`;
     if (key === "users" && mode !== "role" && !body.phone) body.phone = null;
     const result = await api(path, { method, body });
-    if (key === "products" && imageFile.value) {
+    if (key === "products" && submittedImage) {
       dialog.value.row = result.product;
       delete form.value.stock_quantity;
-      await uploadProductImage(result.product.id, imageFile.value);
+      await uploadProductImage(result.product.id, submittedImage);
     }
     dialog.value = null;
     await load();
@@ -257,7 +265,7 @@ onMounted(load);
   <div
     v-if="dialog"
     class="modal-backdrop"
-    @click.self="!busy && (dialog = null)"
+    @click.self="closeDialog"
   >
     <section
       class="modal"
@@ -277,7 +285,7 @@ onMounted(load);
                   : "新增" + config.label
           }}
         </h2>
-        <button :disabled="busy" @click="dialog = null" aria-label="关闭">
+        <button :disabled="busy" @click="closeDialog" aria-label="关闭">
           ×
         </button>
       </div>
@@ -287,11 +295,11 @@ onMounted(load);
           :key="f.key"
           :class="{ wide: f.type === 'textarea' }"
           >{{ f.label
-          }}<textarea
+          }}<textarea :disabled="busy"
             v-if="f.type === 'textarea'"
             v-model="form[f.key]"
             :rows="f.key === 'content' ? 10 : 3"
-            :required="key === 'knowledge'" /><select
+            :required="key === 'knowledge'" /><select :disabled="busy"
             v-else-if="f.type === 'select'"
             v-model="form[f.key]"
           >
@@ -302,16 +310,16 @@ onMounted(load);
             >
               {{ label }}
             </option></select
-          ><select v-else-if="f.type === 'shelf'" v-model="form[f.key]">
+          ><select :disabled="busy" v-else-if="f.type === 'shelf'" v-model="form[f.key]">
             <option value="">待上架（暂不关联货架）</option>
             <option v-for="shelf in mapShelves" :key="shelf.id" :value="shelf.id">{{ shelf.label }}</option>
-          </select><input
+          </select><input :disabled="busy"
             v-else-if="f.type === 'number'"
             v-model.number="form[f.key]"
             type="number"
             step="1"
             :min="f.min"
-            required /><input
+            required /><input :disabled="busy"
             v-else
             v-model="form[f.key]"
             :type="f.type"
@@ -330,14 +338,14 @@ onMounted(load);
             "
         /></label>
         <label v-if="key === 'products' && dialog.mode === 'edit'" class="wide">商品图片（可选）
-          <input type="file" accept="image/jpeg,image/png,image/webp" @change="chooseImage" />
+          <input :disabled="busy" type="file" accept="image/jpeg,image/png,image/webp" @change="chooseImage" />
           <small>不上传时显示默认商品图片；支持 JPG、PNG、WebP，最大 3 MB。</small>
         </label>
         <p v-if="formError" role="alert" class="error-message wide">
           {{ formError }}
         </p>
         <div class="modal-actions wide">
-          <button type="button" :disabled="busy" @click="dialog = null">
+          <button type="button" :disabled="busy" @click="closeDialog">
             取消</button
           ><button class="primary" :disabled="busy">
             {{ busy ? "保存中…" : "保存" }}

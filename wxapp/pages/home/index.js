@@ -1,3 +1,4 @@
+const sessionPage = require("../../utils/session-page");
 const api = require("../../utils/api");
 const assets = require("../../utils/assets");
 
@@ -30,7 +31,7 @@ function decorateRecommendations(items, cart) {
   }));
 }
 
-Page({
+Page(sessionPage.withSession({
   openFeature(event){const page=event.currentTarget.dataset.page;if(page==='catalog')wx.switchTab({url:'/pages/catalog/index'});else wx.navigateTo({url:'/pages/'+page+'/index'});},
   openGuide() { wx.navigateTo({ url: "/pages/guide/index" }); },
   openMap() { wx.navigateTo({ url: "/pages/store-map/index" }); },
@@ -59,7 +60,8 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.loadHome().finally(() => wx.stopPullDownRefresh());
+    const session = api.getSessionContext();
+    this.loadHome().finally(() => { if (!api.isSessionCurrent(session)) return; return wx.stopPullDownRefresh(); });
   },
 
   refreshHome() {
@@ -68,6 +70,7 @@ Page({
   },
 
   loadHome(rotateRecommendations = false) {
+    const session = api.getSessionContext();
     if (!api.getBaseUrl()) {
       this.setData({
         loading: false,
@@ -87,13 +90,13 @@ Page({
       return Promise.resolve();
     }
     this.setData({ loading: true, error: "", needsConnection: false });
-    const stateRequest = api.request("/api/state").catch(() => null);
+    const stateRequest = api.request("/api/state").catch(api.optionalResult);
     const productsRequest = api.request("/api/products");
     const memberRequest = api.getAuthToken()
-      ? api.request("/api/member/summary").catch(() => null)
+      ? api.request("/api/member/summary").catch(api.optionalResult)
       : Promise.resolve(null);
     return Promise.all([stateRequest, productsRequest, memberRequest])
-      .then(([state, productPayload, summary]) => {
+      .then(([state, productPayload, summary]) => {if (!api.isSessionCurrent(session)) return;
         const device = (state && state.device) || {};
         const cart = (state && state.cart) || { item_count: 0, total_display: "¥0.00", items: [] };
         const user = summary && summary.user ? summary.user : null;
@@ -120,7 +123,7 @@ Page({
           loading: false,
         });
       })
-      .catch((error) => this.setData({ loading: false, needsConnection: true, products: [], error: api.toUserMessage(error, "service") }));
+      .catch((error) => { if (!api.isSessionCurrent(session)) return; return this.setData({ loading: false, needsConnection: true, products: [], error: api.toUserMessage(error, "service") }); });
   },
 
   startShopping() {
@@ -144,6 +147,7 @@ Page({
   },
 
   adjustQuantity(event) {
+    const session = api.getSessionContext();
     if (this.data.mutationBusy) return;
     const productId = Number(event.currentTarget.dataset.id);
     const delta = Number(event.currentTarget.dataset.delta);
@@ -162,9 +166,9 @@ Page({
       });
 
     request
-      .then((state) => this.applyCartState(state))
-      .then(() => wx.showToast({ title: delta > 0 ? "已加入购物车" : "已减少数量", icon: "success" }))
-      .catch((error) => {
+      .then((state) => { if (!api.isSessionCurrent(session)) return; return this.applyCartState(state); })
+      .then(() => { if (!api.isSessionCurrent(session)) return; return wx.showToast({ title: delta > 0 ? "已加入购物车" : "已减少数量", icon: "success" }); })
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         if (api.isAuthError(error)) {
           api.openMemberCenter();
           return;
@@ -173,7 +177,7 @@ Page({
         this.setData({ error: message });
         wx.showToast({ title: message, icon: "none" });
       })
-      .finally(() => this.setData({ mutationBusy: false }));
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ mutationBusy: false }); });
   },
 
   applyCartState(state) {
@@ -193,4 +197,4 @@ Page({
     });
   },
 
-});
+}));

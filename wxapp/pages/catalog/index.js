@@ -1,3 +1,4 @@
+const sessionPage = require("../../utils/session-page");
 const api = require("../../utils/api");
 const assets = require("../../utils/assets");
 
@@ -32,7 +33,7 @@ function decorateProducts(products, cart) {
     }));
 }
 
-Page({
+Page(sessionPage.withSession({
   data: {
     categories: CATEGORIES,
     activeCategory: "全部",
@@ -50,7 +51,8 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.loadCatalog().finally(() => wx.stopPullDownRefresh());
+    const session = api.getSessionContext();
+    this.loadCatalog().finally(() => { if (!api.isSessionCurrent(session)) return; return wx.stopPullDownRefresh(); });
   },
   openSettings() { wx.navigateTo({ url: "/pages/settings/index" }); },
   openProductMap(event) {
@@ -59,13 +61,14 @@ Page({
   },
 
   loadCatalog() {
+    const session = api.getSessionContext();
     if (this.data.mutationBusy) return Promise.resolve();
     this.setData({ loading: true, error: "" });
     return Promise.all([
       api.request("/api/products"),
-      api.request("/api/state").catch(() => null),
+      api.request("/api/state").catch(api.optionalResult),
     ])
-      .then(([catalog, state]) => {
+      .then(([catalog, state]) => {if (!api.isSessionCurrent(session)) return;
         const cart = state && state.cart ? state.cart : { items: [], item_count: 0 };
         const products = decorateProducts(catalog && catalog.products, cart);
         this.setData({
@@ -77,7 +80,7 @@ Page({
         });
         this.applyFilter();
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         this.setData({ loading: false, error: api.toUserMessage(error, "cart") });
       });
   },
@@ -105,6 +108,7 @@ Page({
   },
 
   adjustQuantity(event) {
+    const session = api.getSessionContext();
     if (this.data.mutationBusy) return;
     const productId = Number(event.currentTarget.dataset.id);
     const delta = Number(event.currentTarget.dataset.delta);
@@ -117,7 +121,7 @@ Page({
         content: `购物车中只剩 1 件${product.name || "该商品"}，继续减少将删除它。`,
         confirmText: "删除",
         cancelText: "取消",
-        success: (result) => {
+        success: (result) => {if (!api.isSessionCurrent(session)) return;
           if (result.confirm) this.removeProduct(productId);
         },
       });
@@ -135,13 +139,13 @@ Page({
         data: { quantity: 1 },
       });
     request
-      .then((state) => this.applyCartState(state))
-      .then(() => wx.showToast({
+      .then((state) => { if (!api.isSessionCurrent(session)) return; return this.applyCartState(state); })
+      .then(() => { if (!api.isSessionCurrent(session)) return; return wx.showToast({
         title: delta > 0 ? "已加入购物车" : "已减少数量",
         icon: "success",
         duration: 700,
-      }))
-      .catch((error) => {
+      }); })
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         if (api.isAuthError(error)) {
           api.openMemberCenter();
           return;
@@ -150,24 +154,25 @@ Page({
         this.setData({ error: message });
         wx.showToast({ title: message, icon: "none" });
       })
-      .finally(() => this.setData({ mutationBusy: false }));
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ mutationBusy: false }); });
   },
 
   removeProduct(productId) {
+    const session = api.getSessionContext();
     if (this.data.mutationBusy) return;
     this.setData({ mutationBusy: true, error: "" });
     api.request(`/api/cart/items/${productId}/remove`, {
       method: "POST",
       data: {},
     })
-      .then((state) => this.applyCartState(state))
-      .then(() => wx.showToast({ title: "已删除商品", icon: "success", duration: 700 }))
-      .catch((error) => {
+      .then((state) => { if (!api.isSessionCurrent(session)) return; return this.applyCartState(state); })
+      .then(() => { if (!api.isSessionCurrent(session)) return; return wx.showToast({ title: "已删除商品", icon: "success", duration: 700 }); })
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         const message = api.toUserMessage(error, "cart");
         this.setData({ error: message });
         wx.showToast({ title: message, icon: "none" });
       })
-      .finally(() => this.setData({ mutationBusy: false }));
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ mutationBusy: false }); });
   },
 
   applyCartState(state) {
@@ -185,4 +190,4 @@ Page({
   openCart() {
     wx.switchTab({ url: "/pages/cart/index" });
   },
-});
+}));

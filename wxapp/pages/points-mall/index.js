@@ -1,3 +1,4 @@
+const sessionPage = require("../../utils/session-page");
 const api = require("../../utils/api");
 const assets = require("../../utils/assets");
 
@@ -32,7 +33,7 @@ function normalizeGifts(gifts) {
   }));
 }
 
-Page({
+Page(sessionPage.withSession({
   data: {
     user: null,
     gifts: [],
@@ -52,19 +53,21 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.loadMall().finally(() => wx.stopPullDownRefresh());
+    const session = api.getSessionContext();
+    this.loadMall().finally(() => { if (!api.isSessionCurrent(session)) return; return wx.stopPullDownRefresh(); });
   },
 
   loadMall() {
+    const session = api.getSessionContext();
     this.setData({ loading: true, error: "" });
     const catalog = api.request("/api/gifts");
-    const member = api.getAuthToken() ? api.request("/api/member/summary").catch(error => {
-      if (api.isAuthError(error)) api.clearAuthToken();
+    const member = api.getAuthToken() ? api.request("/api/member/summary").catch(error => {if (!api.isSessionCurrent(session) || api.isSessionChanged(error)) throw error;
+      if (api.isAuthError(error)) { api.clearAuthToken(); return this.loadMall().then(() => null); }
       else this.setData({error: api.toUserMessage(error, "points")});
       return null;
     }) : Promise.resolve(null);
     return Promise.all([catalog, member])
-      .then(([catalogData, memberData]) => {
+      .then(([catalogData, memberData]) => {if (!api.isSessionCurrent(session)) return;
         const summary = memberData || {};
         const user = normalizeUser(summary.user);
         const pointsLedger = Array.isArray(summary.points_ledger) ? summary.points_ledger : [];
@@ -79,14 +82,15 @@ Page({
           pointsRule: summary.points_rule || this.data.pointsRule,
         });
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         this.setData({gifts: []});
         this.setData({ error: api.toUserMessage(error, "points") });
       })
-      .finally(() => this.setData({ loading: false }));
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ loading: false }); });
   },
 
   redeemGift(event) {
+    const session = api.getSessionContext();
     if (!this.data.user || !api.getAuthToken()) { this.openLogin(); return; }
     const giftId = Number(event.currentTarget.dataset.id);
     const gift = this.data.gifts.find((item) => item.id === giftId);
@@ -95,14 +99,14 @@ Page({
       title: "确认兑换",
       content: `将使用 ${gift.points_cost} 积分兑换${gift.name}，确定继续吗？`,
       confirmText: "确认兑换",
-      success: (result) => {
+      success: (result) => {if (!api.isSessionCurrent(session)) return;
         if (!result.confirm) return;
         this.setData({ redeemingId: giftId });
         api.request("/api/member/redeem", {
           method: "POST",
           data: { gift_id: giftId },
         })
-          .then((summary) => {
+          .then((summary) => {if (!api.isSessionCurrent(session)) return;
             const nextUser = summary && summary.user;
             this.setData({
               redeemResult: {
@@ -114,8 +118,8 @@ Page({
             wx.showToast({ title: "兑换成功", icon: "success" });
             return this.loadMall();
           })
-          .catch((error) => wx.showToast({ title: api.toUserMessage(error, "points"), icon: "none" }))
-          .finally(() => this.setData({ redeemingId: 0 }));
+          .catch((error) => { if (!api.isSessionCurrent(session)) return; return wx.showToast({ title: api.toUserMessage(error, "points"), icon: "none" }); })
+          .finally(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ redeemingId: 0 }); });
       },
     });
   },
@@ -125,4 +129,4 @@ Page({
   },
   openLogin() { wx.switchTab({url: "/pages/member/index"}); },
   retry() { this.loadMall(); },
-});
+}));

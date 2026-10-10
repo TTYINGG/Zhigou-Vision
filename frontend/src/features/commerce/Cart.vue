@@ -1,8 +1,9 @@
 <script setup>
+import { uuid } from "@/shared/uuid";
 import { useConfirm } from "@/shared/confirmation";
 import { computed, ref, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
-import { api, post, act, money, browserMediaUrl } from "@/shared/api";
+import { api, post, act, money, notify, browserMediaUrl } from "@/shared/api";
 import { productImage, fallbackImage } from "@/shared/assets";
 import ShoppingAssistant from "@/shared/components/ShoppingAssistant.vue";
 const confirmAction = useConfirm();
@@ -56,14 +57,18 @@ async function load() {
   }
 }
 async function change(path, confirmation) {
+  if (busy.value) return;
   if (confirmation && !await confirmAction(confirmation, { title: path === "/cart/clear" ? "清空购物车" : "移除商品", confirmText: path === "/cart/clear" ? "确认清空" : "确认移除", danger: true })) return;
+  if (busy.value) return;
   busy.value = true;
-  const data = await act(() => post(path));
-  if (data) await load();
-  busy.value = false;
+  try {
+    const data = await act(() => post(path));
+    if (data) await load();
+  } finally { busy.value = false; }
 }
 let checkoutToken = null;
 async function checkout() {
+  if (busy.value) return;
   if (!await confirmAction("确认以当前购物车创建待支付订单？", {
     title: "结算商品", confirmText: "确认结算", presentation: "page",
     details: [
@@ -72,8 +77,10 @@ async function checkout() {
       { label: "订单状态", value: "创建后待支付" },
     ],
   })) return;
+  if (busy.value) return;
   busy.value = true;
-  checkoutToken ||= crypto.randomUUID();
+  try {
+  checkoutToken ||= uuid();
   const result = await act(
     () => post("/checkout", { checkout_token: checkoutToken }),
     "订单已创建",
@@ -82,7 +89,8 @@ async function checkout() {
     checkoutToken = null;
     router.push(`/shop/orders/${result.order.order_number}`);
   }
-  busy.value = false;
+  } catch (error) { if (error.code !== "STALE_SESSION") notify(error.message, true); }
+  finally { busy.value = false; }
 }
 async function poll() {
   await load();

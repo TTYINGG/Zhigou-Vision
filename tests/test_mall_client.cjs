@@ -1,8 +1,10 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 function load({token='',summary=null,gifts=[],failure=null}){
  let definition,loginPage=null,cleared=false;
- const api={getAuthToken:()=>token,clearAuthToken:()=>{token='';cleared=true;},isAuthError:e=>e.statusCode===401,toUserMessage:e=>e.message,request:async url=>{if(url==='/api/gifts'){if(failure)throw Error(failure);return {gifts};}if(summary instanceof Error)throw summary;return summary;}};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../wxapp/pages/points-mall/index.js'),'utf8'),{Page:d=>definition=d,require:p=>p.endsWith('/api')?api:{rewardImage:id=>'image-'+id},wx:{switchTab:({url})=>loginPage=url,showToast(){},navigateBack(){throw Error('商城不应在未登录时自动退出');}},console});
+ const listeners=new Set();
+ const api={getSessionContext:()=>token,isSessionCurrent:context=>context===token,isSessionChanged:e=>e.code==='SESSION_CHANGED',subscribeSession:listener=>{listeners.add(listener);return()=>listeners.delete(listener);},getAuthToken:()=>token,clearAuthToken:()=>{token='';cleared=true;listeners.forEach(fn=>fn());},isAuthError:e=>e.statusCode===401,toUserMessage:e=>e.message,request:async url=>{if(url==='/api/gifts'){if(failure)throw Error(failure);return {gifts};}if(summary instanceof Error&&token)throw summary;return token?summary:null;}};
+ const helperModule={exports:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../wxapp/utils/session-page.js'),'utf8'),{module:helperModule,require:()=>api,console});
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../wxapp/pages/points-mall/index.js'),'utf8'),{Page:d=>definition=d,require:p=>p.endsWith('/session-page')?helperModule.exports:p.endsWith('/api')?api:{rewardImage:id=>'image-'+id},wx:{switchTab:({url})=>loginPage=url,showToast(){},navigateBack(){throw Error('商城不应在未登录时自动退出');}},console});
  const page={...definition,data:JSON.parse(JSON.stringify(definition.data)),setData:update=>Object.assign(page.data,update)};
  return {page,get loginPage(){return loginPage;},get cleared(){return cleared;}};
 }

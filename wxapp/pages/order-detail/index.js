@@ -1,3 +1,4 @@
+const sessionPage = require("../../utils/session-page");
 const api = require("../../utils/api");
 const orderCache = require("../../utils/order-cache");
 const assets = require("../../utils/assets");
@@ -28,7 +29,7 @@ function getAmountBreakdown(order) {
   };
 }
 
-Page({
+Page(sessionPage.withSession({
   data: {
     orderNumber: "",
     order: null,
@@ -42,14 +43,17 @@ Page({
   onLoad(options) {
     const orderNumber = decodeURIComponent((options && options.orderNumber) || "");
     this.setData({ orderNumber });
-    this.loadOrder();
   },
 
+  onShow() { return this.loadOrder({ forceRefresh: true }); },
+
   onPullDownRefresh() {
-    this.loadOrder({ forceRefresh: true }).finally(() => wx.stopPullDownRefresh());
+    const session = api.getSessionContext();
+    this.loadOrder({ forceRefresh: true }).finally(() => { if (!api.isSessionCurrent(session)) return; return wx.stopPullDownRefresh(); });
   },
 
   loadOrder(options = {}) {
+    const session = api.getSessionContext();
     const orderNumber = this.data.orderNumber;
     if (!orderNumber) {
       this.setData({
@@ -63,14 +67,14 @@ Page({
     const forceRefresh = Boolean(options.forceRefresh);
     const cachedOrder = forceRefresh ? null : orderCache.getOrder(orderNumber);
     this.setData({
-      order: cachedOrder || this.data.order,
+      order: cachedOrder || null,
       loading: true,
       error: "",
       missing: false,
     });
 
     return fetchOrderFromApi(orderNumber)
-      .then((order) => {
+      .then((order) => {if (!api.isSessionCurrent(session)) return;
         orderCache.putOrder(order);
         this.setData({
           order: { ...order, items: (Array.isArray(order.items) ? order.items : []).map(assets.withProductImage) },
@@ -81,7 +85,7 @@ Page({
           amountBreakdown: getAmountBreakdown(order),
         });
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         if (api.isAuthError(error)) {
           wx.showToast({ title: "请先登录会员账号", icon: "none" });
           api.openMemberCenter();
@@ -121,6 +125,7 @@ Page({
   },
 
   cancelOrder() {
+    const session = api.getSessionContext();
     const order = this.data.order;
     if (!order || order.payment_status !== "pending" || order.order_status === "cancelled") return;
     wx.showModal({
@@ -128,13 +133,13 @@ Page({
       content: "取消后该订单将无法继续支付，确定取消吗？",
       confirmText: "确认取消",
       confirmColor: "#b4443c",
-      success: (result) => {
+      success: (result) => {if (!api.isSessionCurrent(session)) return;
         if (!result.confirm) return;
         api.request(`/api/orders/${encodeURIComponent(order.order_number)}/cancel`, {
           method: "POST",
           data: {},
         })
-          .then((payload) => {
+          .then((payload) => {if (!api.isSessionCurrent(session)) return;
             if (!payload.order) throw new Error("订单状态更新失败");
             orderCache.putOrder(payload.order);
             this.setData({
@@ -144,8 +149,8 @@ Page({
             });
             wx.showToast({ title: "订单已取消", icon: "success" });
           })
-          .catch((error) => this.setData({ error: api.toUserMessage(error, "order") }));
+          .catch((error) => { if (!api.isSessionCurrent(session)) return; return this.setData({ error: api.toUserMessage(error, "order") }); });
       },
     });
   },
-});
+}));

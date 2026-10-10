@@ -7,6 +7,7 @@ All web pages are owned by frontend/. No Flask or template renderer is used here
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter
+from zhigou.api.pagination import order_list_parameters
 
 from zhigou.api.http import jsonify, request
 from zhigou.application.runtime import (
@@ -82,14 +83,11 @@ def register_routes(main_app, *, api_error, database, get_video_status, runtime)
 
     @router.get("/api/admin/orders")
     def api_admin_orders():
-        status = request.args.get("status")
-        if status not in {None, "pending", "paid"}:
-            return api_error("订单状态无效", "INVALID_REQUEST", 400)
         try:
-            limit = int(request.args.get("limit", 100))
-        except (TypeError, ValueError):
-            return api_error("limit must be an integer", "INVALID_REQUEST", 400)
-        return jsonify({"orders": database.list_admin_orders(limit, status)})
+            parameters = order_list_parameters(request.args, default_size=100)
+        except ValueError as exc:
+            return api_error(str(exc), "INVALID_REQUEST", 400)
+        return jsonify(database.list_order_page(user_id=None, **parameters))
 
     @router.get("/api/admin/orders/{order_number}")
     def api_admin_order_detail(order_number: str):

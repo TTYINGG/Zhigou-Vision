@@ -884,7 +884,9 @@ class CartRuntime:
         self.database = database
         self.clock = clock
         self._last_heartbeat_monotonic = None
-        self.mode = "shopping"
+        self._modes = {}
+        self._physical_mode = "shopping"
+        self._simulator_snapshots = {}
         self.device = {
             "connected": False,
             "port": None,
@@ -942,7 +944,39 @@ class CartRuntime:
         with self.lock:
             return self.active_user_id
 
+    @property
+    def mode(self):
+        if self._device_bound and self.active_user_id == self._active_user_id:
+            return self._physical_mode
+        return self._modes.get(self.active_user_id, "shopping")
+
+    @mode.setter
+    def mode(self, value):
+        if self._device_bound and self.active_user_id == self._active_user_id:
+            self._physical_mode = value
+            return
+        self._modes[self.active_user_id] = value
+
+    def _cart_snapshot(self, user_id=None):
+        user_id = self.active_user_id if user_id is None else user_id
+        if not has_request_context() or (self._device_bound and user_id == self._active_user_id):
+            return self.device
+        return self._simulator_snapshots.setdefault(
+            user_id, {"last_snapshot": {}, "last_snapshot_source": None}
+        )
+
+    def _validate_device_binding(self):
+        if self._device_bound and (
+            not self.database.get_user(self._active_user_id)
+            or (self._device_owner_session is not None and not self.database.is_valid_session_digest(
+                self._active_user_id, self._device_owner_session
+            ))
+        ):
+            self._device_bound = False
+            self._device_owner_session = None
+
     def hardware_cart_ready(self):
+        self._validate_device_binding()
         if not self.require_device_binding:
             return True
         if self._device_bound and self.database.get_user(self._active_user_id):
@@ -952,6 +986,7 @@ class CartRuntime:
         return False
 
     def device_binding_for(self, user_id, session_id=None):
+        self._validate_device_binding()
         if not self._device_bound:
             return "unbound"
         if self._active_user_id != user_id:
@@ -977,13 +1012,17 @@ class CartRuntime:
             normalized_items[label] = quantity
 
         with self.lock:
+            self._validate_device_binding()
+            if source != "serial" and self._device_bound and self.active_user_id == self._active_user_id:
+                raise ValueError("请先释放识别设备，再使用模拟识别")
             if source == "serial":
                 self.device["connected"] = True
                 if port:
                     self.device["port"] = port
-            self.device["last_snapshot"] = dict(normalized_items)
+            snapshot = self._cart_snapshot()
+            snapshot["last_snapshot"] = dict(normalized_items)
             self.device["last_seen_at"] = datetime.now().isoformat(timespec="seconds")
-            self.device["last_snapshot_source"] = source
+            snapshot["last_snapshot_source"] = source
             if source == "serial":
                 self.device["error"] = None
 
@@ -1009,6 +1048,9 @@ class CartRuntime:
     def process_scan_event(self, payload, source="serial", port=None):
         event = normalize_scan_event_payload(payload)
         with self.lock:
+            self._validate_device_binding()
+            if source != "serial" and self._device_bound and self.active_user_id == self._active_user_id:
+                raise ValueError("请先释放识别设备，再使用模拟识别")
             now = datetime.now().isoformat(timespec="seconds")
             if source == "serial":
                 self.device["connected"] = True
@@ -1016,8 +1058,9 @@ class CartRuntime:
                     self.device["port"] = port
                 self.device["error"] = None
             self.device["last_seen_at"] = now
-            self.device["last_snapshot"] = {event["label"]: 1}
-            self.device["last_snapshot_source"] = (
+            snapshot = self._cart_snapshot()
+            snapshot["last_snapshot"] = {event["label"]: 1}
+            snapshot["last_snapshot_source"] = (
                 "scan_event" if source == "serial" else "http_scan_event"
             )
 
@@ -1094,6 +1137,9 @@ class CartRuntime:
             if port:
                 self.device["port"] = port
 
+            if not self.hardware_cart_ready():
+                return self._state_payload(ignored=True)
+
             if self.mode == "awaiting_clear":
                 return self._state_payload(ignored=True)
             if not self.qr_events.accept(port, payload):
@@ -1121,7 +1167,7 @@ class CartRuntime:
 
     def decrement_cart_item(self, product_id, quantity=1):
         with self.lock:
-            cart = self.database.decrement_vision_item(
+            cart = self.database.decrement_cart_item(
                 product_id, quantity, user_id=self.active_user_id
             )
             self.message = "Cart item quantity decreased."
@@ -1141,8 +1187,9 @@ class CartRuntime:
             return dict(self.qr)
 
     def _set_mode_after_cart_reset(self):
-        if self.device["last_snapshot_source"] in {"serial", "http"} and any(
-            quantity > 0 for quantity in self.device["last_snapshot"].values()
+        snapshot = self._cart_snapshot()
+        if snapshot["last_snapshot_source"] in {"serial", "http"} and any(
+            quantity > 0 for quantity in snapshot["last_snapshot"].values()
         ):
             self.mode = "awaiting_clear"
             return (
@@ -1153,6 +1200,7 @@ class CartRuntime:
 
     def checkout(self, checkout_token=None):
         with self.lock:
+            self._validate_device_binding()
             existing_order = self.database.get_order_by_checkout_token(
                 checkout_token, user_id=self.active_user_id
             )
@@ -1175,6 +1223,7 @@ class CartRuntime:
 
     def pay_order(self, order_number, payment_method):
         with self.lock:
+            self._validate_device_binding()
             order_before_payment = self.database.get_order(
                 order_number, user_id=self.active_user_id
             )
@@ -1190,10 +1239,10 @@ class CartRuntime:
             if (
                 order_before_payment["payment_status"] == "pending"
                 and self.mode == "awaiting_clear"
-                and self.device["last_snapshot_source"] == "http"
+                and self._cart_snapshot()["last_snapshot_source"] == "http"
             ):
                 self.mode = "shopping"
-                self.device["last_snapshot"] = {}
+                self._cart_snapshot()["last_snapshot"] = {}
                 self.message = "模拟支付已完成，演示工具已复位，可继续添加商品。"
             else:
                 self.message = "Demo payment completed."
@@ -1215,6 +1264,7 @@ class CartRuntime:
 
     def clear_cart(self):
         with self.lock:
+            self._validate_device_binding()
             self.database.clear_cart(user_id=self.active_user_id)
             self.unknown_labels = []
             self.message = self._set_mode_after_cart_reset()
@@ -1284,6 +1334,7 @@ class CartRuntime:
         device = dict(self.device)
         session_id = getattr(g, "device_client_id", None) if has_request_context() else None
         device["cart_binding"] = self.device_binding_for(user_id, session_id)
+        device.update(self._cart_snapshot(user_id))
         heartbeat_age = (
             self.clock() - self._last_heartbeat_monotonic
             if self._last_heartbeat_monotonic is not None

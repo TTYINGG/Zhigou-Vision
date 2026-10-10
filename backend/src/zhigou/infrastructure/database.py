@@ -804,6 +804,21 @@ class Database:
         ).fetchone()
         return {"token": token, "user": self._user_dict(user)}
 
+    def is_valid_session_digest(self, user_id, digest):
+        """Validate a device lease without retaining the login credential."""
+        with self._connect() as connection:
+            rows = connection.execute(
+                """SELECT user_sessions.token FROM user_sessions
+                   JOIN users ON users.id = user_sessions.user_id
+                   WHERE users.id = ? AND users.active = 1
+                     AND user_sessions.created_at > datetime('now', '-7 days')""",
+                (user_id,),
+            ).fetchall()
+            return any(
+                hmac.compare_digest(hashlib.sha256(row["token"].encode()).hexdigest(), digest)
+                for row in rows
+            )
+
     def register_user(self, username, nickname, password, phone=None):
         username = _normalize_username(username)
         nickname = _normalize_nickname(nickname)
@@ -1635,10 +1650,7 @@ class Database:
             }
 
     def list_admin_orders(self, limit=100, status=None):
-        orders = self.list_orders(limit, user_id=None)
-        if status in PAYMENT_STATUS_DISPLAY:
-            orders = [order for order in orders if order["payment_status"] == status]
-        return orders
+        return self.list_order_page(page_size=limit, status=status, user_id=None)["orders"]
 
     def get_sales_analytics(self, days=7):
         days = max(1, min(int(days), 90))
@@ -1922,6 +1934,28 @@ class Database:
             )
             return self._get_cart(connection, user_id)
 
+    def decrement_cart_item(self, product_id, quantity=1, user_id=DEFAULT_USER_ID):
+        self._validate_positive_quantity(quantity)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT vision_quantity, qr_quantity FROM cart_items WHERE user_id=? AND product_id=?",
+                (user_id, product_id),
+            ).fetchone()
+            if row is None:
+                raise ValueError("cart item not found")
+            # Consume visual units first, then QR units, in the same transaction.
+            vision = max(0, row["vision_quantity"] - quantity)
+            qr = max(0, row["qr_quantity"] - max(0, quantity - row["vision_quantity"]))
+            if vision + qr == 0:
+                connection.execute("DELETE FROM cart_items WHERE user_id=? AND product_id=?", (user_id, product_id))
+            else:
+                connection.execute(
+                    "UPDATE cart_items SET vision_quantity=?, qr_quantity=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND product_id=?",
+                    (vision, qr, user_id, product_id),
+                )
+            return self._get_cart(connection, user_id)
+
     def remove_cart_item(self, product_id, user_id=DEFAULT_USER_ID):
         with self._connect() as connection:
             cursor = connection.execute(
@@ -1964,12 +1998,17 @@ class Database:
     def remove_qr_item(self, product_id, quantity=1, user_id=DEFAULT_USER_ID):
         self._validate_positive_quantity(quantity)
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT qr_quantity FROM cart_items WHERE user_id = ? AND product_id = ?",
                 (user_id, product_id),
             ).fetchone()
             if row is None or row["qr_quantity"] <= 0:
                 raise ValueError("该商品由视觉识别，请将商品移出摄像头范围")
+            connection.execute(
+                "DELETE FROM cart_items WHERE user_id=? AND product_id=? AND vision_quantity=0 AND qr_quantity<=?",
+                (user_id, product_id, quantity),
+            )
             connection.execute(
                 """
                 UPDATE cart_items
@@ -2307,6 +2346,35 @@ class Database:
                 parameters,
             ).fetchall()
             return [self._get_order(connection, row["id"], row) for row in rows]
+
+    def list_order_page(self, page=1, page_size=10, status=None, search="", user_id=DEFAULT_USER_ID):
+        clauses, parameters = [], []
+        if user_id is not None:
+            clauses.append("user_id = ?")
+            parameters.append(user_id)
+        if status == "pending":
+            clauses.append("payment_status = 'pending' AND order_status != 'cancelled'")
+        elif status == "paid":
+            clauses.append("payment_status = 'paid'")
+        elif status == "cancelled":
+            clauses.append("order_status = 'cancelled'")
+        if search:
+            clauses.append("order_number LIKE ? ESCAPE '\\'")
+            escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            parameters.append(f"%{escaped}%")
+        where = "WHERE " + " AND ".join(clauses) if clauses else ""
+        offset = (page - 1) * page_size
+        with self._connect() as connection:
+            # Count and rows reflect one snapshot even during concurrent payment.
+            connection.execute("BEGIN")
+            total = connection.execute(f"SELECT COUNT(*) FROM orders {where}", parameters).fetchone()[0]
+            rows = connection.execute(
+                f"SELECT * FROM orders {where} ORDER BY id DESC LIMIT ? OFFSET ?",
+                [*parameters, page_size, offset],
+            ).fetchall()
+            orders = [self._get_order(connection, row["id"], row) for row in rows]
+        return {"orders": orders, "total": total, "page": page, "page_size": page_size,
+                "has_more": offset + len(orders) < total}
 
     def get_order(self, order_number, user_id=None):
         where_clause = "" if user_id is None else "AND user_id = ?"

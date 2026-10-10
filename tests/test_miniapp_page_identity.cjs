@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'); const storage={}; global.getApp=()=>({globalData:{}});
+global.wx={getStorageSync:k=>storage[k]||'',setStorageSync:(k,v)=>storage[k]=v,removeStorageSync:k=>delete storage[k],showToast:()=>{},switchTab:()=>{},navigateTo:()=>{}};
+const api=require('../wxapp/utils/api');let page;global.Page=d=>page=d;
+function load(name){delete require.cache[require.resolve('../wxapp/pages/'+name+'/index')]; require('../wxapp/pages/'+name+'/index');page.data=JSON.parse(JSON.stringify(page.data));page.setData=function(v){Object.assign(this.data,v)};return page;}
+async function main(){api.setBaseUrl('http://example.com');api.setAuthToken('A');const orders=load('orders');api.request=async()=>({orders:[{order_number:'A'}]});await orders.loadOrders();assert.equal(orders.data.orders.length,1);
+ api.clearAuthToken();api.setAuthToken('B');api.request=async()=>{throw new Error('network fail')};await orders.loadOrders();assert.deepEqual(orders.data.orders,[], 'B network failure cannot retain A page data');
+ const home=load('home');let resolveState;api.request=path=>path==='/api/state'?new Promise(r=>resolveState=r):Promise.resolve(path==='/api/products'?{products:[]}:{user:{nickname:'B'}});
+ const old=home.loadHome();api.clearAuthToken();api.setAuthToken('C');resolveState({cart:{items:[{product_id:1}],item_count:1}});await old;assert.deepEqual(home.data.cart.items,[], 'stale combined results cannot overwrite C');
+ const cases=[['member','loadMember',{user:{nickname:'secret'},loggedIn:true,pointsLedger:[{id:1}],password:'secret'}],['member-edit','loadUser',{user:{nickname:'secret'},oldPassword:'secret'}],['points-mall','loadMall',{user:{nickname:'secret'},redemptions:[{id:1}],pointsLedger:[{id:1}],redeemResult:{giftName:'secret'}}],['merchant','onShow',{overview:{secret:true}}],['merchant-gifts','load',{gifts:[{id:1}],form:{name:'secret'}}],['knowledge','load',{documents:[{id:1}],form:{content:'secret'}}]];
+ for(const [name,method,sensitive] of cases){api.request=async()=>{throw new Error('network fail')};const p=load(name);const defaults=JSON.parse(JSON.stringify(p.data));await p[method]();Object.assign(p.data,sensitive);api.clearAuthToken();for(const key of Object.keys(sensitive))assert.deepEqual(p.data[key],defaults[key],name+' resets '+key);api.setAuthToken('next-'+name);}
+ console.log('Mini-app identity page reset reliability passed');}
+main().catch(e=>{console.error(e);process.exitCode=1;});

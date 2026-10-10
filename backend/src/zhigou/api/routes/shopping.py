@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter
 
 from zhigou.api.http import g, jsonify, request, status_response
+from zhigou.api.pagination import order_list_parameters
 from zhigou.application.runtime import (
     APP_BUILD_ID,
     CHECKOUT_TOKEN_PATTERN,
@@ -202,7 +203,11 @@ def register_routes(
     @router.get("/api/orders")
     def api_orders():
         user = current_user()
-        return jsonify({"orders": database.list_orders(10, user_id=user["id"])})
+        try:
+            parameters = order_list_parameters(request.args)
+        except ValueError as exc:
+            return api_error(str(exc), "INVALID_REQUEST", 400)
+        return jsonify(database.list_order_page(user_id=user["id"], **parameters))
 
     @router.get("/api/orders/{order_number}")
     def api_order_detail(order_number: str):
@@ -223,6 +228,7 @@ def register_routes(
                 409,
             )
         with runtime.lock:
+            runtime._validate_device_binding()
             bound = (
                 database.get_user(runtime._active_user_id)
                 if runtime._device_bound
@@ -244,6 +250,7 @@ def register_routes(
         user = current_user()
         client_id = getattr(g, "device_client_id", None)
         with runtime.lock:
+            runtime._validate_device_binding()
             if runtime._device_bound and runtime.device_binding_for(user["id"], client_id) != "mine":
                 return api_error("只能释放当前账号绑定的设备", "DEVICE_BUSY", 409)
             runtime._active_user_id = DEFAULT_USER_ID

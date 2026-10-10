@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { useRoute } from "vue-router";
 import { api, money } from "@/shared/api";
 import DataTable from "@/shared/components/DataTable.vue";
@@ -8,7 +8,13 @@ const route = useRoute(),
   filter = ref(""),
   search = ref(""),
   error = ref(""),
-  loading = ref(true);
+  loading = ref(true),
+  page = ref(1),
+  total = ref(0),
+  updatedAt = ref("");
+const pageSize = 10;
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
+let requestGeneration = 0, controller, debounceTimer, alive = true;
 const staff = route.path.startsWith("/manage"),
   columns = [
     { key: "order_number", label: "订单编号" },
@@ -27,25 +33,60 @@ const rows = computed(() =>
           : o.payment_status === "paid"
             ? "已支付"
             : "待支付",
-    }))
-    .filter(
-      (o) =>
-        (!filter.value || o.displayStatus === filter.value) &&
-        o.order_number.includes(search.value),
-    ),
+    })),
 );
 async function load() {
+  clearTimeout(debounceTimer);
+  const generation = ++requestGeneration;
+  controller?.abort();
+  controller = new AbortController();
+  const current = () => alive && generation === requestGeneration;
+  const query = new URLSearchParams({ page: String(page.value), page_size: String(pageSize) });
+  if (filter.value) query.set("status", filter.value);
+  if (search.value.trim()) query.set("search", search.value.trim());
   loading.value = true;
   error.value = "";
   try {
-    orders.value = (await api(staff ? "/admin/orders" : "/orders")).orders;
+    const payload = await api(`${staff ? "/admin/orders" : "/orders"}?${query}`, { signal: controller.signal });
+    if (!current()) return;
+    if (!Array.isArray(payload?.orders)) throw new Error("订单数据格式异常，请刷新重试");
+    total.value = Number(payload.total ?? payload.orders.length);
+    if (page.value > 1 && !payload.orders.length) {
+      page.value = Math.max(1, Math.ceil(total.value / pageSize));
+      return await load();
+    }
+    orders.value = payload.orders;
+    updatedAt.value = new Date().toLocaleTimeString();
   } catch (e) {
+    if (!current() || e.code === "STALE_SESSION" || e.name === "AbortError") return;
     error.value = e.message;
   } finally {
-    loading.value = false;
+    if (current()) loading.value = false;
   }
 }
+function scheduleLoad(delay) {
+  clearTimeout(debounceTimer);
+  requestGeneration += 1;
+  controller?.abort();
+  page.value = 1;
+  orders.value = [];
+  error.value = "";
+  loading.value = true;
+  debounceTimer = setTimeout(load, delay);
+}
+function changePage(delta) {
+  if (loading.value) return;
+  page.value = Math.max(1, Math.min(pageCount.value, page.value + delta));
+  return load();
+}
+watch(filter, () => scheduleLoad(0));
+watch(search, () => scheduleLoad(250));
 onMounted(load);
+onUnmounted(() => {
+  alive = false;
+  clearTimeout(debounceTimer);
+  controller?.abort();
+});
 </script>
 <template>
   <div class="toolbar">
@@ -53,12 +94,13 @@ onMounted(load);
       v-model="search"
       placeholder="搜索订单编号"
       aria-label="搜索订单"
+      maxlength="80"
     /><select v-model="filter" aria-label="订单状态">
       <option value="">全部状态</option>
-      <option>待支付</option>
-      <option>已支付</option>
-      <option>已取消</option></select
-    ><button @click="load">刷新</button>
+      <option value="pending">待支付</option>
+      <option value="paid">已支付</option>
+      <option value="cancelled">已取消</option></select
+    ><button @click="load" :disabled="loading">刷新</button>
   </div>
   <p v-if="error" class="error-message">{{ error }}</p>
   <p v-if="loading" class="empty">加载中…</p>
@@ -97,11 +139,20 @@ onMounted(load);
       >
     </div>
   </section>
+  <nav v-if="!loading && !error" class="order-pagination" aria-label="订单分页">
+    <span class="muted small">共 {{ total }} 笔 · 第 {{ page }} / {{ pageCount }} 页<span v-if="updatedAt"> · 更新于 {{ updatedAt }}</span></span>
+    <div>
+      <button :disabled="page <= 1" @click="changePage(-1)">上一页</button>
+      <button :disabled="page >= pageCount" @click="changePage(1)">下一页</button>
+    </div>
+  </nav>
 </template>
 <style scoped>
 .mobile-orders {
   display: none;
 }
+.order-pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-top: 18px; }
+.order-pagination div { display: flex; gap: 8px; }
 @media (max-width: 760px) {
   .desktop-orders {
     display: none;

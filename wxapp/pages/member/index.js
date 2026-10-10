@@ -1,10 +1,11 @@
+const sessionPage = require("../../utils/session-page");
 const api = require("../../utils/api");
 
 function normalizeUser(user) {
   return user && typeof user === "object" ? user : null;
 }
 
-Page({
+Page(sessionPage.withSession({
   data: {
     user: null,
     avatarText: "会",
@@ -28,13 +29,15 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.loadMember().finally(() => wx.stopPullDownRefresh());
+    const session = api.getSessionContext();
+    this.loadMember().finally(() => { if (!api.isSessionCurrent(session)) return; return wx.stopPullDownRefresh(); });
   },
 
   loadMember() {
+    const session = api.getSessionContext();
     this.setData({ loading: true, error: "" });
     return api.request("/api/auth/me")
-      .then((identity) => {
+      .then((identity) => {if (!api.isSessionCurrent(session)) return;
         const user = normalizeUser(identity.user);
         const hasToken = Boolean(api.getAuthToken());
         const loggedIn = Boolean(hasToken && user);
@@ -46,7 +49,7 @@ Page({
           phone: loggedIn ? user.phone || "" : "",
         });
         if (!loggedIn) return null;
-        return api.request("/api/member/summary").then((summary) => {
+        return api.request("/api/member/summary").then((summary) => {if (!api.isSessionCurrent(session)) return;
           const member = normalizeUser(summary.user) || user;
           this.setData({
             user: member,
@@ -58,10 +61,10 @@ Page({
           });
         });
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         this.setData({ error: api.toUserMessage(error, "member") });
       })
-      .finally(() => this.setData({ loading: false }));
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ loading: false }); });
   },
 
   updateNickname(event) {
@@ -95,6 +98,7 @@ Page({
   },
 
   login() {
+    const session = api.getSessionContext();
     const identifier = String(this.data.identifier || "").trim();
     const password = String(this.data.password || "");
     if (!identifier) {
@@ -111,18 +115,18 @@ Page({
       method: "POST",
       data: { identifier, password },
     })
-      .then((result) => {
+      .then((result) => {if (!api.isSessionCurrent(session)) return;
         api.setAuthToken(result.token);
         wx.showToast({ title: "登录成功", icon: "success" });
         return this.loadMember();
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         if (error && error.code === "ACCOUNT_DISABLED" && error.data && error.data.can_re_register) {
           wx.showModal({
             title: "账号已停用",
             content: "是否使用原账号信息重新注册一个新账号？历史订单仍会保留。",
             confirmText: "重新注册",
-            success: (result) => {
+            success: (result) => {if (!api.isSessionCurrent(session)) return;
               if (!result.confirm) return;
               const looksLikePhone = /^\d{6,30}$/.test(identifier);
               this.setData({
@@ -139,10 +143,11 @@ Page({
         this.setData({ error: message });
         wx.showToast({ title: message, icon: "none" });
       })
-      .finally(() => this.setData({ saving: false }));
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ saving: false }); });
   },
 
   register() {
+    const session = api.getSessionContext();
     const username = String(this.data.registerUsername || "").trim();
     const nickname = String(this.data.nickname || "").trim();
     const phone = String(this.data.phone || "").trim();
@@ -166,27 +171,28 @@ Page({
       method: "POST",
       data: { username, nickname, password, phone },
     })
-      .then((result) => {
+      .then((result) => {if (!api.isSessionCurrent(session)) return;
         api.setAuthToken(result.token);
         wx.showToast({ title: "注册成功", icon: "success" });
         return this.loadMember();
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         const message = api.toUserMessage(error, "member");
         this.setData({ error: message });
         wx.showToast({ title: message, icon: "none" });
       })
-      .finally(() => this.setData({ saving: false }));
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ saving: false }); });
   },
 
   logout() {
+    const session = api.getSessionContext();
     wx.showModal({
       title: "退出当前账号",
       content: "退出后仍可浏览商品和积分礼品，购物与兑换需要登录。",
-      success: async (result) => {
+      success: async (result) => {if (!api.isSessionCurrent(session)) return;
         if (!result.confirm) return;
-        try { await api.request('/api/auth/logout', {method:'POST'}); }
-        catch (error) { wx.showToast({title:'退出失败，请检查连接后重试',icon:'none'}); return; }
+        try { await sessionPage.awaitCurrent(session, api.request('/api/auth/logout', {method:'POST'})); }
+        catch (error) {if (!api.isSessionCurrent(session)) return; wx.showToast({title:'退出失败，请检查连接后重试',icon:'none'}); return; }
         api.clearAuthToken();
         this.setData({
           user: null,
@@ -216,4 +222,4 @@ Page({
   openPointsMall() {
     wx.navigateTo({ url: "/pages/points-mall/index" });
   },
-});
+}));

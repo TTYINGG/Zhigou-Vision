@@ -1,3 +1,4 @@
+const sessionPage = require("../../utils/session-page");
 const api = require("../../utils/api");
 const DEFAULT_TARGET_FPS = 11;
 
@@ -38,7 +39,7 @@ const VIDEO_STAGE_LABELS = {
   offline: "离线",
 };
 
-Page({
+Page(sessionPage.withSession({
   data: {
     apiBaseUrl: "",
     savedUrl: "",
@@ -77,14 +78,15 @@ Page({
   },
 
   refreshSession() {
+    const session = api.getSessionContext();
     if (!api.getAuthToken()) {
       this.setData({ needsLogin: true, canManage: false });
       return Promise.resolve();
     }
-    return api.request('/api/auth/me').then(({ user }) => {
+    return api.request('/api/auth/me').then(({ user }) => {if (!api.isSessionCurrent(session)) return;
       if (!user) api.clearAuthToken();
       this.setData({ needsLogin: !user, canManage: Boolean(user && ['admin', 'merchant'].includes(user.role)) });
-    }).catch(() => this.setData({ needsLogin: true, canManage: false }));
+    }).catch(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ needsLogin: true, canManage: false }); });
   },
 
   openLogin() { api.openMemberCenter(); },
@@ -131,17 +133,18 @@ Page({
   },
 
   loadDeviceStatus(health) {
+    const session = api.getSessionContext();
     return (health ? Promise.resolve(health) : api.request("/api/health", { timeout: 4000 }))
-      .then((status) => {
+      .then((status) => {if (!api.isSessionCurrent(session)) return;
         if (status.hardware) return this.applyHardwareStatus(status.hardware);
         if (api.getAuthToken()) {
-          return api.request("/api/state", { timeout: 4000 }).then((state) => {
+          return api.request("/api/state", { timeout: 4000 }).then((state) => {if (!api.isSessionCurrent(session)) return;
             this.applyHardwareStatus(state);
             return this.loadVideoStatus();
           });
         }
         this.setData({ deviceStatusText: "请重启后端以读取设备诊断", videoStageText: "尚未检测" });
-      }).catch((error) => {
+      }).catch((error) => {if (!api.isSessionCurrent(session)) return;
         this.setData({ deviceStatusText: api.toUserMessage(error, "device"),
           portText: "—", videoStageText: "状态读取失败", resolutionText: "未知", frameSizeText: "—" });
       });
@@ -190,13 +193,15 @@ Page({
   },
 
   loadVideoStatus() {
-    return api.request("/api/video/status", { timeout: 4000 }).then((status) => {
+    const session = api.getSessionContext();
+    return api.request("/api/video/status", { timeout: 4000 }).then((status) => {if (!api.isSessionCurrent(session)) return;
       this.wifiVideoStatus = status;
       this.renderVideoDetails();
     });
   },
 
   sendVideoControl(command, value) {
+    const session = api.getSessionContext();
     if (this.data.videoBusy || !this.saveAddress()) return Promise.resolve(false);
 
     const payload = { command };
@@ -213,8 +218,8 @@ Page({
       data: payload,
       timeout: 4000,
     })
-      .then(() => this.loadVideoStatus())
-      .then(() => {
+      .then(() => { if (!api.isSessionCurrent(session)) return; return this.loadVideoStatus(); })
+      .then(() => {if (!api.isSessionCurrent(session)) return;
         this.setData({
           result: "视频设置已更新",
           resultOk: true,
@@ -222,35 +227,38 @@ Page({
         wx.showToast({ title: "已更新", icon: "success" });
         return true;
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         const message = api.toUserMessage(error, "video");
         this.setData({ result: message, resultOk: false });
         wx.showToast({ title: message, icon: "none" });
         return false;
       })
-      .finally(() => this.setData({ videoBusy: false }));
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ videoBusy: false }); });
   },
 
   toggleVideoEnabled(event) {
+    const session = api.getSessionContext();
     const nextEnabled = !!event.detail.value;
     this.setData({ videoEnabled: nextEnabled });
     this.sendVideoControl(nextEnabled ? "START" : "STOP")
-      .then((ok) => {
+      .then((ok) => {if (!api.isSessionCurrent(session)) return;
         if (!ok) this.loadVideoStatus();
       });
   },
 
   changeTargetFps(event) {
+    const session = api.getSessionContext();
     const nextFps = clampTargetFps(event.detail.value);
     this.setData({ targetFps: nextFps });
     this.sendVideoControl("TARGET_FPS", nextFps)
-      .then((ok) => {
+      .then((ok) => {if (!api.isSessionCurrent(session)) return;
         if (!ok) this.loadVideoStatus();
       });
   },
 
   testConnection() {
     if (this.data.testing || !this.saveAddress()) return;
+    const session = api.getSessionContext();
     this.setData({
       testing: true,
       result: "正在测试连接",
@@ -258,7 +266,7 @@ Page({
     });
 
     api.request("/api/health", { timeout: 4000 })
-      .then((state) => {
+      .then((state) => {if (!api.isSessionCurrent(session)) return;
         const build = state.server && state.server.build_id
           ? state.server.build_id
           : "服务器可访问";
@@ -267,11 +275,11 @@ Page({
         this.refreshSession();
         wx.showToast({ title: "服务器连接成功", icon: "success" });
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         const message = api.toUserMessage(error, "settings");
         this.setData({ result: message, resultOk: false });
         wx.showToast({ title: message, icon: "none" });
       })
-      .finally(() => this.setData({ testing: false }));
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ testing: false }); });
   },
-});
+}));

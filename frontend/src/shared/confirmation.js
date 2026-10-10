@@ -1,3 +1,4 @@
+import { uuid } from "./uuid.js";
 import { onScopeDispose, shallowRef } from "vue";
 
 export const confirmation = shallowRef(null);
@@ -41,7 +42,7 @@ export function useConfirm() {
     // A second click must not create a second mutation after confirmation.
     if (pending) return Promise.resolve(false);
     return new Promise((resolve) => {
-      const id = crypto.randomUUID();
+      const id = uuid();
       pending = { owner, resolve, id, source: router?.currentRoute.value.fullPath };
       confirmation.value = {
         title: "操作确认",

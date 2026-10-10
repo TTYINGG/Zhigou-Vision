@@ -1,3 +1,4 @@
+const sessionPage = require("../../utils/session-page");
 const api = require("../../utils/api");
 const assets = require("../../utils/assets");
 const orderCache = require("../../utils/order-cache");
@@ -165,7 +166,7 @@ function getVideoPlaceholderCopy(stage, hasFallback) {
   return { title: "正在连接实时画面", note: "请稍候，正在检查智能购物设备" };
 }
 
-Page({
+Page(sessionPage.withSession({
   goBack() { wx.switchTab({ url: "/pages/home/index" }); },
   openGuide() { wx.navigateTo({ url: "/pages/guide/index" }); },
   data: {
@@ -259,7 +260,33 @@ Page({
     this.checkoutToken = "";
   },
 
+  onSessionReset() {
+    this.stopPollingLoops();
+    this.stopVideoLoop();
+    this.voiceGeneration = (this.voiceGeneration || 0) + 1;
+    this.stopVoiceRecording({ submit: false });
+    this.recordingSubmit = false;
+    this.pauseVoiceReply({ destroy: true });
+    this.stateLoopInFlight = false;
+    this.videoStatusInFlight = false;
+    this.stateLoopRestartPending = false;
+    this.videoLoopRestartPending = false;
+    this.stateFailureCount = 0;
+    this.videoFailureCount = 0;
+    this.stateBarrier = (this.stateBarrier || 0) + 1;
+    this.lastCameraState = {};
+    this.lastDeviceState = {};
+    this.latestVideoStatus = normalizeVideoStatus();
+    this.loadedVideoSequence = 0;
+    this.usbLoadedSequence = 0;
+    this.videoConnectionGeneration = 0;
+    this.activeVideoSlot = "";
+    this.checkoutToken = "";
+    if (this.visible) this.onShow();
+  },
+
   onShow() {
+    const session = api.getSessionContext();
     this.visible = true;
     this.visibilityToken += 1;
     this.videoGeneration += 1;
@@ -270,7 +297,7 @@ Page({
     return Promise.all([
       this.refreshState({ immediate: true }),
       this.loadVideoStatus({ immediate: true }),
-    ]).finally(() => {
+    ]).finally(() => {if (!api.isSessionCurrent(session)) return;
       if (!this.isVisibleTokenActive(this.visibilityToken)) return;
       this.setData({ loading: false });
     });
@@ -301,10 +328,11 @@ Page({
   },
 
   onPullDownRefresh() {
+    const session = api.getSessionContext();
     Promise.all([
       this.refreshState({ immediate: true }),
       this.loadVideoStatus({ immediate: true }),
-    ]).finally(() => wx.stopPullDownRefresh());
+    ]).finally(() => { if (!api.isSessionCurrent(session)) return; return wx.stopPullDownRefresh(); });
   },
 
   isVisibleTokenActive(token) {
@@ -365,6 +393,7 @@ Page({
   },
 
   refreshState(options = {}) {
+    const session = api.getSessionContext();
     const token = options.token || this.visibilityToken;
     if (!this.isVisibleTokenActive(token)) return Promise.resolve();
     if (this.stateLoopInFlight) {
@@ -382,20 +411,20 @@ Page({
 
     this.stateLoopInFlight = true;
     return Promise.resolve(task())
-      .then((state) => {
+      .then((state) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVisibleTokenActive(token)) return;
         if (barrier !== this.stateBarrier || this.data.mutationBusy) return;
         this.stateFailureCount = 0;
         this.applyState(state);
         nextDelay = STATE_LOOP_DELAY;
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVisibleTokenActive(token)) return;
         nextDelay = getBackoffDelay(this.stateFailureCount);
         this.stateFailureCount += 1;
         this.showError(error);
       })
-      .finally(() => {
+      .finally(() => {if (!api.isSessionCurrent(session)) return;
         this.stateLoopInFlight = false;
         if (this.stateLoopRestartPending) {
           this.stateLoopRestartPending = false;
@@ -408,6 +437,7 @@ Page({
   },
 
   loadVideoStatus(options = {}) {
+    const session = api.getSessionContext();
     const token = options.token || this.visibilityToken;
     const generation = options.generation || this.videoGeneration;
     if (!this.isVideoLoopActive(token, generation)) return Promise.resolve();
@@ -423,19 +453,19 @@ Page({
 
     this.videoStatusInFlight = true;
     return Promise.resolve(task())
-      .then((status) => {
+      .then((status) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVideoLoopActive(token, generation)) return;
         this.videoFailureCount = 0;
         const result = this.applyVideoStatus(status, generation, cycleStartedAt);
         nextDelay = result.nextDelay;
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVideoLoopActive(token, generation)) return;
         nextDelay = getBackoffDelay(this.videoFailureCount);
         this.videoFailureCount += 1;
         this.applyVideoFailure(error);
       })
-      .finally(() => {
+      .finally(() => {if (!api.isSessionCurrent(session)) return;
         this.videoStatusInFlight = false;
         if (this.videoLoopRestartPending) {
           this.videoLoopRestartPending = false;
@@ -514,16 +544,17 @@ Page({
   },
 
   changeDeviceBinding() {
+    const session = api.getSessionContext();
     if (this.data.deviceBindingBusy) return;
     const action = this.data.deviceBinding === "mine" ? "release" : "bind";
     this.setData({ deviceBindingBusy: true });
     return api.request(`/api/cart/device/${action}`, { method: "POST", data: {} })
-      .then(state => {
+      .then(state => {if (!api.isSessionCurrent(session)) return;
         this.applyState(state);
         wx.showToast({ title: action === "bind" ? "已连接，请重新放入商品" : "设备已释放", icon: "none" });
       })
-      .catch(error => wx.showToast({ title: api.toUserMessage(error, "cart"), icon: "none" }))
-      .finally(() => this.setData({ deviceBindingBusy: false }));
+      .catch(error => { if (!api.isSessionCurrent(session)) return; return wx.showToast({ title: api.toUserMessage(error, "cart"), icon: "none" }); })
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.setData({ deviceBindingBusy: false }); });
   },
 
   formatDeviceVideoMetrics(metrics) {
@@ -562,6 +593,7 @@ Page({
   },
 
   requestUsbFrame(camera) {
+    const session = api.getSessionContext();
     const sequence = Number(camera && camera.sequence);
     if (!this.visible || this.data.deviceBinding !== "mine" || this.data.videoMode === "wifi"
       || !camera || !camera.available || !Number.isFinite(sequence) || sequence <= 0
@@ -569,7 +601,7 @@ Page({
     const generation = this.videoGeneration;
     this.usbFrameRequestPending = true;
     return api.requestBinary(`/api/camera/frame?sequence=${sequence}`, { timeout: 4000 })
-      .then(({ data }) => {
+      .then(({ data }) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVideoLoopActive(this.visibilityToken, generation)
           || this.data.deviceBinding !== "mine" || this.data.videoMode === "wifi") return;
         this.usbLoadedSequence = sequence;
@@ -578,13 +610,13 @@ Page({
           videoError: camera.stale ? "USB 备用画面更新较慢" : "",
         });
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         if (this.isVideoLoopActive(this.visibilityToken, generation)
           && this.data.deviceBinding === "mine" && this.data.videoMode !== "wifi") {
           this.setData({ videoError: api.toUserMessage(error, "video") });
         }
       })
-      .finally(() => {
+      .finally(() => {if (!api.isSessionCurrent(session)) return;
         if (generation === this.videoGeneration) this.usbFrameRequestPending = false;
       });
   },
@@ -679,6 +711,7 @@ Page({
   },
 
   requestVideoFrame(videoStatus, generation, cycleStartedAt) {
+    const session = api.getSessionContext();
     const requestedAfterSequence = this.loadedVideoSequence;
     const requestedSequence = videoStatus.sequence;
     const pendingVideoSlot = this.activeVideoSlot === "a" ? "b" : "a";
@@ -700,7 +733,7 @@ Page({
       `/api/video/latest?sequence=${requestedAfterSequence}&t=${Date.now()}`,
       { timeout: 4000 },
     )
-      .then((binaryResponse) => {
+      .then((binaryResponse) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVideoLoopActive(this.visibilityToken, generation)) return;
         if (generation !== this.pendingVideoGeneration) return;
         if (requestedSequence !== this.pendingVideoSequence) return;
@@ -739,7 +772,7 @@ Page({
         this.startVideoDecodeWatchdog(frameSequence, generation, pendingVideoSlot);
         this.setData(bufferUpdates);
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVideoLoopActive(this.visibilityToken, generation)) return;
         if (generation !== this.pendingVideoGeneration) return;
         if (pendingVideoSlot !== this.pendingVideoSlot) return;
@@ -933,6 +966,7 @@ Page({
   },
 
   clearCart() {
+    const session = api.getSessionContext();
     if (this.data.mutationBusy) return Promise.resolve();
     if (!this.data.cart || !this.data.cart.items || !this.data.cart.items.length) {
       return Promise.resolve();
@@ -944,7 +978,7 @@ Page({
         content: "确定要清空当前购物车吗？清空后无法恢复。",
         confirmText: "确定清空",
         cancelText: "取消",
-        success: (result) => {
+        success: (result) => {if (!api.isSessionCurrent(session)) return;
           if (!result.confirm) {
             resolve();
             return;
@@ -956,9 +990,9 @@ Page({
             data: {},
             timeout: 5000,
           })
-            .then((state) => this.applyState(state))
-            .catch((error) => this.showError(error, { toast: true, preserveDevice: true }))
-            .finally(() => {
+            .then((state) => { if (!api.isSessionCurrent(session)) return; return this.applyState(state); })
+            .catch((error) => { if (!api.isSessionCurrent(session)) return; return this.showError(error, { toast: true, preserveDevice: true }); })
+            .finally(() => {if (!api.isSessionCurrent(session)) return;
               this.finishMutation();
               resolve();
             });
@@ -1034,6 +1068,7 @@ Page({
   },
 
   transcribeRecording(filePath, generation = this.voiceGeneration) {
+    const session = api.getSessionContext();
     if (!this.isVoiceActive(generation)) return Promise.resolve();
     if (!filePath) {
       this.setData({ voiceStatusText: "没有获取到录音" });
@@ -1041,20 +1076,20 @@ Page({
     }
     this.setData({ voiceBusy: true, voiceStatusText: "正在识别语音" });
     return api.upload("/api/voice/transcribe", filePath, "audio")
-      .then((payload) => {
+      .then((payload) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVoiceActive(generation)) return null;
         const text = String(payload.text || "").trim();
         if (!text) throw new Error("语音服务没有返回文字");
         this.setData({ voiceText: text, voiceStatusText: "已识别语音指令" });
         return this.sendVoiceText(text, { keepBusy: true, generation });
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVoiceActive(generation)) return null;
         const message = api.toUserMessage(error, "voice");
         this.setData({ voiceStatusText: message });
         wx.showToast({ title: message, icon: "none" });
       })
-      .finally(() => {
+      .finally(() => {if (!api.isSessionCurrent(session)) return;
         if (this.isVoiceActive(generation)) this.setData({ voiceBusy: false });
       });
   },
@@ -1069,6 +1104,7 @@ Page({
   },
 
   sendVoiceText(text, options = {}) {
+    const session = api.getSessionContext();
     const keepBusy = options.keepBusy === true;
     const generation = options.generation === undefined
       ? this.voiceGeneration
@@ -1081,7 +1117,7 @@ Page({
       data: { text },
       timeout: 8000,
     })
-      .then((reply) => {
+      .then((reply) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVoiceActive(generation)) return null;
         this.setData({
           voiceReply: reply.text || "",
@@ -1094,18 +1130,19 @@ Page({
         if (reply.state) this.applyState(reply.state);
         return null;
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVoiceActive(generation)) return null;
         const message = api.toUserMessage(error, "voice");
         this.setData({ voiceStatusText: message });
         wx.showToast({ title: message, icon: "none" });
       })
-      .finally(() => {
+      .finally(() => {if (!api.isSessionCurrent(session)) return;
         if (!keepBusy && this.isVoiceActive(generation)) this.setData({ voiceBusy: false });
       });
   },
 
   sendVoiceConfirmation(confirmed) {
+    const session = api.getSessionContext();
     const token = this.data.voiceConfirmationToken;
     if (!token || this.data.voiceBusy) return Promise.resolve();
     this.setData({ voiceBusy: true, voiceStatusText: confirmed ? "正在执行操作" : "正在取消操作" });
@@ -1118,7 +1155,7 @@ Page({
       },
       timeout: 8000,
     })
-      .then((reply) => {
+      .then((reply) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVoiceActive(this.voiceGeneration)) return null;
         this.setData({
           voiceReply: reply.text || "",
@@ -1136,13 +1173,13 @@ Page({
         }
         return null;
       })
-      .catch((error) => {
+      .catch((error) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVoiceActive(this.voiceGeneration)) return null;
         const message = api.toUserMessage(error, "voice");
         this.setData({ voiceStatusText: message });
         wx.showToast({ title: message, icon: "none" });
       })
-      .finally(() => {
+      .finally(() => {if (!api.isSessionCurrent(session)) return;
         if (this.isVoiceActive(this.voiceGeneration)) this.setData({ voiceBusy: false });
       });
   },
@@ -1156,6 +1193,7 @@ Page({
   },
 
   playVoiceReply(text, generation = this.voiceGeneration) {
+    const session = api.getSessionContext();
     if (!this.isVoiceActive(generation)) return Promise.resolve();
     if (!text) return Promise.resolve();
     const ensureAudio = () => {
@@ -1167,7 +1205,7 @@ Page({
       return audio;
     };
     return api.download(`/api/voice/speak?text=${encodeURIComponent(text)}`)
-      .then((filePath) => {
+      .then((filePath) => {if (!api.isSessionCurrent(session)) return;
         if (!this.isVoiceActive(generation)) return;
         const audio = ensureAudio();
         audio.src = filePath;
@@ -1189,11 +1227,12 @@ Page({
   },
 
   removeItem(event) {
+    const session = api.getSessionContext();
     const productId = event.currentTarget.dataset.id;
     wx.showModal({
       title: "移除商品",
       content: "确定从购物车中移除这件商品吗？",
-      success: (result) => {
+      success: (result) => {if (!api.isSessionCurrent(session)) return;
         if (result.confirm) this.mutateItem(productId, "remove");
       },
     });
@@ -1210,18 +1249,20 @@ Page({
   },
 
   mutateItem(productId, action) {
+    const session = api.getSessionContext();
     if (this.data.mutationBusy || !mutationPaths[action]) return;
     this.beginMutation();
     api.request(`/api/cart/items/${productId}${mutationPaths[action]}`, {
       method: "POST",
       data: action === "decrement" ? { quantity: 1 } : {},
     })
-      .then((state) => this.applyState(state))
-      .catch((error) => this.showError(error, { toast: true, preserveDevice: true }))
-      .finally(() => this.finishMutation());
+      .then((state) => { if (!api.isSessionCurrent(session)) return; return this.applyState(state); })
+      .catch((error) => { if (!api.isSessionCurrent(session)) return; return this.showError(error, { toast: true, preserveDevice: true }); })
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.finishMutation(); });
   },
 
   checkout() {
+    const session = api.getSessionContext();
     if (this.data.mutationBusy || !this.data.cart.items.length) return;
     if (!this.checkoutToken) this.checkoutToken = createCheckoutToken();
     const checkoutToken = this.checkoutToken;
@@ -1230,7 +1271,7 @@ Page({
       method: "POST",
       data: { checkout_token: checkoutToken },
     })
-      .then((state) => {
+      .then((state) => {if (!api.isSessionCurrent(session)) return;
         this.applyState(state);
         if (state.order && state.order.order_number) {
           orderCache.putOrder(state.order);
@@ -1242,8 +1283,8 @@ Page({
         }
         wx.showToast({ title: "结算完成", icon: "success" });
       })
-      .catch((error) => this.showError(error, { toast: true, preserveDevice: true }))
-      .finally(() => this.finishMutation());
+      .catch((error) => { if (!api.isSessionCurrent(session)) return; return this.showError(error, { toast: true, preserveDevice: true }); })
+      .finally(() => { if (!api.isSessionCurrent(session)) return; return this.finishMutation(); });
   },
 
   showError(error, options = {}) {
@@ -1263,4 +1304,4 @@ Page({
     this.setData(updates);
     if (options.toast) wx.showToast({ title: message, icon: "none" });
   },
-});
+}));

@@ -5,7 +5,7 @@ let page;
 global.Page = (definition) => { page = definition; };
 global.wx = {
   arrayBufferToBase64: (buffer) => Buffer.from(buffer).toString("base64"),
-  getStorageSync: (key) => key === "smartCartUserToken" ? "test-token" : "http://192.168.1.8:8000",
+  getStorageSync: (key) => ({ apiBaseUrl: "http://192.168.1.8:8000", smartCartUserToken: "test-token", smartCartUserScope: "http://192.168.1.8:8000", smartCartSessionId: "test-session" }[key] || ""),
 };
 require("../wxapp/pages/cart/index.js");
 page.data = { ...page.data };

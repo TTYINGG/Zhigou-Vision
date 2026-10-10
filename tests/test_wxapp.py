@@ -574,7 +574,7 @@ def test_order_cache_limits_checkout_navigation_and_detail_fetch():
         assert text in detail_source
     assert "wx.request({" not in detail_source
 
-    assert "order: cachedOrder || this.data.order" in detail_source
+    assert "order: cachedOrder || null" in detail_source
     assert 'if (error && error.code === "ORDER_NOT_FOUND")' in detail_source
     assert "orderCache.removeOrder(orderNumber);" in detail_source
     assert """this.setData({

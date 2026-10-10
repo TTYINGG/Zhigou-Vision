@@ -2,7 +2,7 @@
 import { useConfirm } from "@/shared/confirmation";
 import { ref } from "vue";
 import { useRouter } from "vue-router";
-import { api, post, session, act } from "@/shared/api";
+import { api, post, session, setSessionUser, act } from "@/shared/api";
 import { roles } from "@/app/navigation";
 const confirmAction = useConfirm();
 const router = useRouter(),
@@ -18,7 +18,7 @@ async function save() {
     () => api("/auth/profile", { method: "PUT", body: form.value }),
     "个人资料已保存",
   );
-  if (data) session.user = data.user;
+  if (data) setSessionUser(data.user);
   busy.value = false;
 }
 async function changePassword() {
@@ -29,7 +29,7 @@ async function changePassword() {
   );
   if (data) {
     await post("/auth/logout").catch(() => {});
-    session.user = null;
+    setSessionUser(null);
     router.replace("/login");
   }
   busy.value = false;
@@ -43,7 +43,7 @@ async function deactivate() {
   );
   if (data) {
     await post("/auth/logout").catch(() => {});
-    session.user = null;
+    setSessionUser(null);
     router.replace("/login");
   }
   busy.value = false;

@@ -1,16 +1,16 @@
 <view class="page-shell">
   <view class="page-head">
     <text class="page-title">历史订单</text>
-    <text class="muted">最近完成的购物记录</text>
+    <text class="muted">查看全部购物记录<text wx:if="{{updatedAt}}"> · 更新于 {{updatedAt}}</text></text>
   </view>
-
-  <view wx:if="{{orders.length}}" class="order-list">
-    <text wx:if="{{error && orders.length}}" class="error-text error-line">{{error}}</text>
     <view class="order-tabs" role="tablist">
       <view class="order-tab {{activeFilter === 'all' ? 'is-active' : ''}}" data-filter="all" bindtap="setOrderFilter" role="tab" aria-selected="{{activeFilter === 'all'}}">全部</view>
       <view class="order-tab {{activeFilter === 'pending' ? 'is-active' : ''}}" data-filter="pending" bindtap="setOrderFilter" role="tab" aria-selected="{{activeFilter === 'pending'}}">待支付</view>
       <view class="order-tab {{activeFilter === 'paid' ? 'is-active' : ''}}" data-filter="paid" bindtap="setOrderFilter" role="tab" aria-selected="{{activeFilter === 'paid'}}">已完成</view>
+      <view class="order-tab {{activeFilter === 'cancelled' ? 'is-active' : ''}}" data-filter="cancelled" bindtap="setOrderFilter" role="tab" aria-selected="{{activeFilter === 'cancelled'}}">已取消</view>
     </view>
+  <view wx:if="{{orders.length}}" class="order-list">
+    <text wx:if="{{error && orders.length}}" class="error-text error-line">{{error}}</text>
     <view wx:if="{{visibleOrders.length}}" class="order-list-items">
     <view
       wx:for="{{visibleOrders}}"
@@ -49,11 +49,17 @@
     <button class="secondary-button empty-state-button" bindtap="reloadOrders">重新加载</button>
   </view>
   <view wx:elif="{{!loading && !error && !orders.length}}" class="empty-orders">
-    <text class="empty-title">还没有历史订单</text>
+    <text class="empty-title">{{activeFilter === 'all' ? '还没有历史订单' : '当前分类暂无订单'}}</text>
     <text class="muted">完成一次智能购物后，订单会显示在这里</text>
     <button class="primary-button empty-state-button" bindtap="startShopping">开始购物</button>
   </view>
   <view wx:else class="empty-orders">
     <text>正在读取订单</text>
+  </view>
+  <view wx:if="{{orders.length}}" class="order-pagination">
+    <text wx:if="{{updatedAt}}" class="muted">已显示 {{orders.length}} / {{total}} 笔订单</text>
+    <text wx:else class="muted">已缓存 {{orders.length}} 笔，连接后更新</text>
+    <button wx:if="{{hasMore}}" class="secondary-button" disabled="{{loading}}" bindtap="loadMore">{{loading ? '正在加载…' : '加载更多'}}</button>
+    <text wx:elif="{{updatedAt}}" class="muted">已显示全部订单</text>
   </view>
 </view>

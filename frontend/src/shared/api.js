@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { requestJson } from "./request-json.js";
 import { browserSessionReady, browserSessionHeaders } from "./browser-session";
 export { browserMediaUrl, browserSessionHeaders } from "./browser-session";
 export const session = reactive({ user: null, ready: false });
@@ -11,34 +12,45 @@ export function notify(text, error = false) {
     notice.text = "";
   }, 5500);
 }
+let authEpoch = 0;
+export function setSessionUser(user) {
+  authEpoch++;
+  session.user = user;
+}
+function staleSession() {
+  return Object.assign(new Error("登录状态已变化"), { code: "STALE_SESSION" });
+}
 export async function api(path, options = {}) {
+  const mutation = options.method && options.method.toUpperCase() !== "GET";
+  if (mutation && /^\/auth\/(login|logout|password|account|register)(?:$|\/)/.test(path)) authEpoch++;
+  const epoch = authEpoch;
   await browserSessionReady;
+  if (epoch !== authEpoch) throw staleSession();
   const { body, ...rest } = options;
-  const response = await fetch(`/api${path}`, {
-    credentials: "include",
-    ...rest,
-    headers: {
-      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-      ...rest.headers,
-      ...browserSessionHeaders(),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (response.status === 401 && !path.startsWith("/auth/")) {
-      session.user = null;
+  const jsonBody = body !== undefined && body !== null &&
+    (Array.isArray(body) || Object.getPrototypeOf(body) === Object.prototype);
+  const headers = new Headers(rest.headers);
+  if (jsonBody) headers.set("Content-Type", "application/json");
+  for (const [name, value] of Object.entries(browserSessionHeaders())) headers.set(name, value);
+  try {
+    const data = await requestJson(`/api${path}`, {
+      credentials: "include", ...rest, headers,
+      ...(body !== undefined ? { body: jsonBody ? JSON.stringify(body) : body } : {}),
+    });
+    if (epoch !== authEpoch) throw staleSession();
+    return data;
+  } catch (error) {
+    if (epoch !== authEpoch) throw staleSession();
+    if (error.status === 401 && !path.startsWith("/auth/")) {
+      setSessionUser(null);
       window.dispatchEvent(new CustomEvent("session-expired"));
     }
-    const error = new Error(data.error || "服务暂时不可用，请重试");
-    error.status = response.status;
     throw error;
   }
-  return data;
 }
 export async function restoreSession() {
   const data = await api("/auth/me");
-  session.user = data.user;
+  setSessionUser(data.user);
   session.ready = true;
 }
 export const money = (cents) => `¥${(Number(cents || 0) / 100).toFixed(2)}`;
@@ -49,7 +61,7 @@ export async function act(fn, message = "操作成功") {
     if (message) notify(message);
     return result;
   } catch (error) {
-    notify(error.message, true);
+    if (error.code !== "STALE_SESSION") notify(error.message, true);
     return null;
   }
 }

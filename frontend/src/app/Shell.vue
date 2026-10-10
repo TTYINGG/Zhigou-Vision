@@ -47,7 +47,7 @@ const icons = {
   Settings,
   Menu,
 };
-import { session, post, act } from "@/shared/api";
+import { session, setSessionUser, post, act } from "@/shared/api";
 import { pagesFor, homeFor, roles } from "@/app/navigation";
 const route = useRoute(),
   router = useRouter(),
@@ -65,7 +65,7 @@ const results = computed(() =>
 async function logout() {
   const result = await act(() => post("/auth/logout"), "已退出登录");
   if (result) {
-    session.user = null;
+    setSessionUser(null);
     router.replace("/login");
   }
 }

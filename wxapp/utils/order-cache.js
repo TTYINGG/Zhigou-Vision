@@ -1,3 +1,4 @@
+const api = require("./api");
 const STORAGE_KEY = "smartCartOrderCache";
 const MAX_ORDER_COUNT = 20;
 const MAX_CACHE_AGE_MS = 5 * 60 * 1000;
@@ -7,7 +8,7 @@ function now() {
 }
 
 function emptyCache() {
-  return { orders: [] };
+  return { scope: api.getSessionContext(), orders: [] };
 }
 
 function cloneOrder(order) {
@@ -33,7 +34,7 @@ function mergeOrder(existing, incoming) {
 
 function persist(cache) {
   try {
-    wx.setStorageSync(STORAGE_KEY, cache);
+    wx.setStorageSync(STORAGE_KEY, Object.assign({}, cache, { scope: api.getSessionContext() }));
   } catch (error) {
     // Ignore cache persistence failures and fall back to fresh API reads.
   }
@@ -43,7 +44,7 @@ function persist(cache) {
 function readCache() {
   try {
     const cache = wx.getStorageSync(STORAGE_KEY);
-    if (!cache || typeof cache !== "object" || !Array.isArray(cache.orders)) {
+    if (!cache || cache.scope !== api.getSessionContext() || typeof cache !== "object" || !Array.isArray(cache.orders)) {
       return emptyCache();
     }
     return cache;
@@ -62,6 +63,7 @@ function pruneCache(cache) {
 }
 
 function upsertOrders(orders) {
+  const timestamp = now();
   const nextByNumber = {};
 
   pruneCache(readCache()).orders.forEach((record) => {
@@ -75,7 +77,7 @@ function upsertOrders(orders) {
     if (!order || !order.order_number) return;
     const existing = nextByNumber[order.order_number];
     nextByNumber[order.order_number] = {
-      cachedAt: now(),
+      cachedAt: timestamp,
       order: mergeOrder(existing && existing.order, order),
     };
   });
@@ -95,6 +97,7 @@ function getOrders() {
 }
 
 function putOrders(orders) {
+  persist(emptyCache());
   upsertOrders(Array.isArray(orders) ? orders : []);
   return getOrders();
 }

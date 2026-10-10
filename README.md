@@ -78,6 +78,8 @@ npx playwright test
 
 Playwright 默认使用自带 Chromium；缺少时先运行 `npx playwright install chromium`。已有本机 Chrome 时，可在 PowerShell 设置 `$env:PLAYWRIGHT_CHANNEL = "chrome"` 后运行 `npx playwright test`。浏览器测试使用临时数据库，不会改动本地门店数据。真机识别、串口和摄像头需要连接 K230 单独验收。
 
+软件修复后的账号切换、付款中离开、地图慢保存和订单分页等场景见 [Web 与小程序验收清单](docs/software-acceptance.md)。小程序登录现在绑定服务器地址；切换服务器会清除当前身份，升级前保存的旧令牌需重新登录一次。
+
 ## 客户端定位
 
 ### 同一浏览器多账号演示
