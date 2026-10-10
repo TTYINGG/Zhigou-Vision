@@ -1,0 +1,610 @@
+{
+  "data_source": "synthetic fixtures; not actual retail data",
+  "cases": [
+    {
+      "id": "price-1",
+      "requirements": [
+        {
+          "key": "fruit",
+          "title": "fruit",
+          "required_quantity": 1,
+          "unit_code": "piece",
+          "mandatory": true,
+          "accepted_product_ids": [],
+          "preferred_product_ids": [],
+          "locked_product_id": null
+        }
+      ],
+      "products": [
+        {
+          "id": 1,
+          "name": "合成单包",
+          "price_cents": 37,
+          "stock_quantity": 3,
+          "active": true
+        },
+        {
+          "id": 2,
+          "name": "合成双包",
+          "price_cents": 61,
+          "stock_quantity": 4,
+          "active": true
+        },
+        {
+          "id": 3,
+          "name": "合成三包",
+          "price_cents": 120,
+          "stock_quantity": 2,
+          "active": true
+        }
+      ],
+      "rules": [
+        {
+          "id": 1,
+          "product_id": 1,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 1,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 2,
+          "product_id": 2,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 2,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 3,
+          "product_id": 3,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 3,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        }
+      ],
+      "budget_cents": null
+    },
+    {
+      "id": "price-3",
+      "requirements": [
+        {
+          "key": "fruit",
+          "title": "fruit",
+          "required_quantity": 3,
+          "unit_code": "piece",
+          "mandatory": true,
+          "accepted_product_ids": [],
+          "preferred_product_ids": [],
+          "locked_product_id": null
+        }
+      ],
+      "products": [
+        {
+          "id": 1,
+          "name": "合成单包",
+          "price_cents": 37,
+          "stock_quantity": 3,
+          "active": true
+        },
+        {
+          "id": 2,
+          "name": "合成双包",
+          "price_cents": 61,
+          "stock_quantity": 4,
+          "active": true
+        },
+        {
+          "id": 3,
+          "name": "合成三包",
+          "price_cents": 120,
+          "stock_quantity": 2,
+          "active": true
+        }
+      ],
+      "rules": [
+        {
+          "id": 1,
+          "product_id": 1,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 1,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 2,
+          "product_id": 2,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 2,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 3,
+          "product_id": 3,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 3,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        }
+      ],
+      "budget_cents": null
+    },
+    {
+      "id": "price-7",
+      "requirements": [
+        {
+          "key": "fruit",
+          "title": "fruit",
+          "required_quantity": 7,
+          "unit_code": "piece",
+          "mandatory": true,
+          "accepted_product_ids": [],
+          "preferred_product_ids": [],
+          "locked_product_id": null
+        }
+      ],
+      "products": [
+        {
+          "id": 1,
+          "name": "合成单包",
+          "price_cents": 37,
+          "stock_quantity": 3,
+          "active": true
+        },
+        {
+          "id": 2,
+          "name": "合成双包",
+          "price_cents": 61,
+          "stock_quantity": 4,
+          "active": true
+        },
+        {
+          "id": 3,
+          "name": "合成三包",
+          "price_cents": 120,
+          "stock_quantity": 2,
+          "active": true
+        }
+      ],
+      "rules": [
+        {
+          "id": 1,
+          "product_id": 1,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 1,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 2,
+          "product_id": 2,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 2,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 3,
+          "product_id": 3,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 3,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        }
+      ],
+      "budget_cents": null
+    },
+    {
+      "id": "price-10",
+      "requirements": [
+        {
+          "key": "fruit",
+          "title": "fruit",
+          "required_quantity": 10,
+          "unit_code": "piece",
+          "mandatory": true,
+          "accepted_product_ids": [],
+          "preferred_product_ids": [],
+          "locked_product_id": null
+        }
+      ],
+      "products": [
+        {
+          "id": 1,
+          "name": "合成单包",
+          "price_cents": 37,
+          "stock_quantity": 3,
+          "active": true
+        },
+        {
+          "id": 2,
+          "name": "合成双包",
+          "price_cents": 61,
+          "stock_quantity": 4,
+          "active": true
+        },
+        {
+          "id": 3,
+          "name": "合成三包",
+          "price_cents": 120,
+          "stock_quantity": 2,
+          "active": true
+        }
+      ],
+      "rules": [
+        {
+          "id": 1,
+          "product_id": 1,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 1,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 2,
+          "product_id": 2,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 2,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 3,
+          "product_id": 3,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 3,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        }
+      ],
+      "budget_cents": null
+    },
+    {
+      "id": "budget-conflict",
+      "requirements": [
+        {
+          "key": "fruit",
+          "title": "fruit",
+          "required_quantity": 3,
+          "unit_code": "piece",
+          "mandatory": true,
+          "accepted_product_ids": [],
+          "preferred_product_ids": [],
+          "locked_product_id": null
+        }
+      ],
+      "products": [
+        {
+          "id": 1,
+          "name": "合成单包",
+          "price_cents": 37,
+          "stock_quantity": 3,
+          "active": true
+        },
+        {
+          "id": 2,
+          "name": "合成双包",
+          "price_cents": 61,
+          "stock_quantity": 4,
+          "active": true
+        },
+        {
+          "id": 3,
+          "name": "合成三包",
+          "price_cents": 120,
+          "stock_quantity": 2,
+          "active": true
+        }
+      ],
+      "rules": [
+        {
+          "id": 1,
+          "product_id": 1,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 1,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 2,
+          "product_id": 2,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 2,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 3,
+          "product_id": 3,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 3,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        }
+      ],
+      "budget_cents": 10
+    },
+    {
+      "id": "unknown-conversion",
+      "requirements": [
+        {
+          "key": "fruit",
+          "title": "fruit",
+          "required_quantity": 1,
+          "unit_code": "kg",
+          "mandatory": true,
+          "accepted_product_ids": [],
+          "preferred_product_ids": [],
+          "locked_product_id": null
+        }
+      ],
+      "products": [
+        {
+          "id": 1,
+          "name": "合成单包",
+          "price_cents": 37,
+          "stock_quantity": 3,
+          "active": true
+        },
+        {
+          "id": 2,
+          "name": "合成双包",
+          "price_cents": 61,
+          "stock_quantity": 4,
+          "active": true
+        },
+        {
+          "id": 3,
+          "name": "合成三包",
+          "price_cents": 120,
+          "stock_quantity": 2,
+          "active": true
+        }
+      ],
+      "rules": [
+        {
+          "id": 1,
+          "product_id": 1,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 1,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 2,
+          "product_id": 2,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 2,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 3,
+          "product_id": 3,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 3,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        }
+      ],
+      "budget_cents": null
+    },
+    {
+      "id": "confirmed-extra-preserved",
+      "requirements": [
+        {
+          "key": "fruit",
+          "title": "fruit",
+          "required_quantity": 3,
+          "unit_code": "piece",
+          "mandatory": true,
+          "accepted_product_ids": [],
+          "preferred_product_ids": [],
+          "locked_product_id": null
+        }
+      ],
+      "products": [
+        {
+          "id": 1,
+          "name": "合成单包",
+          "price_cents": 37,
+          "stock_quantity": 3,
+          "active": true
+        },
+        {
+          "id": 2,
+          "name": "合成双包",
+          "price_cents": 61,
+          "stock_quantity": 4,
+          "active": true
+        },
+        {
+          "id": 3,
+          "name": "合成三包",
+          "price_cents": 120,
+          "stock_quantity": 2,
+          "active": true
+        }
+      ],
+      "rules": [
+        {
+          "id": 1,
+          "product_id": 1,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 1,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 2,
+          "product_id": 2,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 2,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 3,
+          "product_id": 3,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 3,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        }
+      ],
+      "fixed_quantities": {
+        "3": 2
+      },
+      "budget_cents": null
+    },
+    {
+      "id": "exclusion",
+      "requirements": [
+        {
+          "key": "fruit",
+          "title": "fruit",
+          "required_quantity": 3,
+          "unit_code": "piece",
+          "mandatory": true,
+          "accepted_product_ids": [],
+          "preferred_product_ids": [],
+          "locked_product_id": null
+        }
+      ],
+      "products": [
+        {
+          "id": 1,
+          "name": "合成单包",
+          "price_cents": 37,
+          "stock_quantity": 3,
+          "active": true
+        },
+        {
+          "id": 2,
+          "name": "合成双包",
+          "price_cents": 61,
+          "stock_quantity": 4,
+          "active": true
+        },
+        {
+          "id": 3,
+          "name": "合成三包",
+          "price_cents": 120,
+          "stock_quantity": 2,
+          "active": true
+        }
+      ],
+      "rules": [
+        {
+          "id": 1,
+          "product_id": 1,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 1,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 2,
+          "product_id": 2,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 2,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        },
+        {
+          "id": 3,
+          "product_id": 3,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 3,
+          "verified": true,
+          "verification_source": "synthetic software-test fixture; not packaging or store evidence"
+        }
+      ],
+      "excluded_product_ids": [
+        2
+      ],
+      "budget_cents": null
+    },
+    {
+      "id": "one-package-not-two-goals",
+      "requirements": [
+        {
+          "key": "fruit",
+          "title": "fruit",
+          "required_quantity": 1,
+          "unit_code": "piece",
+          "mandatory": true,
+          "accepted_product_ids": [],
+          "preferred_product_ids": [],
+          "locked_product_id": null
+        },
+        {
+          "key": "snack",
+          "title": "snack",
+          "required_quantity": 1,
+          "unit_code": "piece",
+          "mandatory": true,
+          "accepted_product_ids": [],
+          "preferred_product_ids": [],
+          "locked_product_id": null
+        }
+      ],
+      "products": [
+        {
+          "id": 1,
+          "name": "共享实物",
+          "price_cents": 100,
+          "stock_quantity": 1,
+          "active": true
+        }
+      ],
+      "rules": [
+        {
+          "id": 1,
+          "product_id": 1,
+          "requirement_key": "fruit",
+          "unit_code": "piece",
+          "units_supplied": 1,
+          "verified": true,
+          "verification_source": "synthetic fixture"
+        },
+        {
+          "id": 2,
+          "product_id": 1,
+          "requirement_key": "snack",
+          "unit_code": "piece",
+          "units_supplied": 1,
+          "verified": true,
+          "verification_source": "synthetic fixture"
+        }
+      ],
+      "budget_cents": null
+    }
+  ]
+}
