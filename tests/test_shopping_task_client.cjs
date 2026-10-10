@@ -188,3 +188,20 @@ test('v1.0.2 rejects invalid history, activity, event and navigation structures 
   await assert.rejects(core.createClient(async()=>({api_version:'1.0.2',event:{id:30,candidates:'wrong'}})).decision(30,{}),e=>e.code==='INVALID_RESPONSE');
   await assert.rejects(core.createClient(async()=>({api_version:'1.0.2',configuration_revision:0,navigation:{layout_revision:1,verified:'true',fixture_rules:[],pickup_points:[],connections:[]}})).navigation(),e=>e.code==='INVALID_RESPONSE');
 });
+
+test('incremental event streams still require typed update cursors and event revisions',async()=>{
+  const round={id:8,task_id:7,status:'active',mode:'device',started_at:'now',closed_at:null,close_reason:null},event={id:30,status:'pending',received_at:'now',candidates:[]};
+  const response={api_version:'1.0.2',round,events:[event],next_cursor:30};
+  await assert.rejects(core.createClient(async()=>response).events(8,0,0),e=>e.code==='INVALID_RESPONSE');
+  await assert.rejects(core.createClient(async()=>({...response,next_update_cursor:1})).events(8,0,0),e=>e.code==='INVALID_RESPONSE');
+  await assert.rejects(core.createClient(async()=>({...response,next_update_cursor:1,events:[{...event,event_revision:'1'}]})).events(8,0,0),e=>e.code==='INVALID_RESPONSE');
+});
+
+test('verified configuration still rejects missing or empty verification evidence',async()=>{
+  for(const verification_source of [null,'','   ',12]){
+    const rule={product_id:12,requirement_key:'fruit',title:'水果',unit_code:'piece',units_supplied:1,verified:true,verification_source};
+    await assert.rejects(core.createClient(async()=>({api_version:'1.0.2',configuration_revision:1,rules:[rule]})).rules('supply'),e=>e.code==='INVALID_RESPONSE');
+    const navigation={layout_revision:1,verified:true,verification_source,clearance_m:.2,grid_size_m:.25,fixture_rules:[],pickup_points:[],connections:[]};
+    await assert.rejects(core.createClient(async()=>({api_version:'1.0.2',configuration_revision:1,navigation})).navigation(),e=>e.code==='INVALID_RESPONSE');
+  }
+});

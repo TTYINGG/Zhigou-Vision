@@ -70,6 +70,76 @@ async function pay(page){
   await page.getByRole('tab',{name:'结果与历史',exact:true}).click();
 }
 
+function tokenTransport(request,token){
+  return async(path,options={})=>{
+    const response=await request.fetch(path,{method:options.method||'GET',headers:{'X-User-Token':token},data:options.body});
+    const body=await response.json();
+    if(!response.ok())throw Object.assign(new Error(body.error),{status:response.status(),code:body.error_code,data:body});
+    return body;
+  };
+}
+async function serialController(request){
+  const fixture=await prepare(request),transport=tokenTransport(request,fixture.customer.token),client=core.createClient(transport),saved=new Map();
+  const admin=await (await request.post('/api/auth/login',{data:{identifier:'e2e_admin',password:'e2e-password-123'}})).json();
+  await client.create({idempotency_key:randomUUID(),purpose:'合成串口输入的真实API回归',requirements:[{key:fixture.key,title:'联调水果',unit_code:'piece',required_quantity:3,mandatory:true,accepted_product_ids:[fixture.product.id],preferred_product_ids:[],locked_product_id:null}],budget_cents:null,excluded_product_ids:[]});
+  const controller=core.createController({client,request:transport,context:()=>fixture.username,identity:()=>fixture.customer.user.id,newId:randomUUID,storage:{get:k=>saved.get(k),set:(k,v)=>saved.set(k,v),remove:k=>saved.delete(k)},changed:()=>{}});
+  await controller.refresh();
+  const inject=async(label)=>{
+    const response=await request.post('/api/__e2e/serial-fixture',{headers:{'X-User-Token':admin.token,'X-Fixture-User-Token':fixture.customer.token},data:label?{label,event_id:randomUUID()}:{}});
+    const body=await response.json();expect(response.ok(),JSON.stringify(body)).toBe(true);expect(body.source).toContain('synthetic serial fixture');
+  };
+  await inject();await controller.beginRound('device');expect(controller.state.error).toBe('');
+  await inject(fixture.product.recognition_label);await controller.refresh();
+  expect(controller.state.events).toHaveLength(1);expect(controller.state.events[0].source).toBe('serial');
+  const cleanup=async()=>{controller.stop();await request.post('/api/cart/device/release',{headers:{'X-User-Token':fixture.customer.token},data:{}});};
+  return {fixture,client,controller,inject,cleanup};
+}
+
+test('REAL API + SYNTHETIC SERIAL: confirm and ignore succeed without retaining write intents',async({request})=>{
+  const {fixture,client,controller,inject,cleanup}=await serialController(request);
+  try{
+    await controller.decision(controller.state.events[0],fixture.product.id,1);
+    expect(controller.state.error).toBe('');expect(controller.state.pendingWrites).toHaveLength(0);expect(controller.state.events[0].status).toBe('confirmed');
+    await inject(fixture.product.recognition_label);await controller.refresh();
+    const pending=controller.state.events.find(e=>e.status==='pending');expect(pending).toBeTruthy();
+    await controller.decision(pending,null,0,true);
+    expect(controller.state.error).toBe('');expect(controller.state.pendingWrites).toHaveLength(0);expect(controller.state.events.find(e=>e.id===pending.id).status).toBe('ignored');
+    expect((await client.detail(controller.state.task.id)).task.cart_revision).toBe(1);
+  }finally{await cleanup();}
+});
+
+test('REAL API + SYNTHETIC SERIAL: closing expires pending events and restores accurate source without error',async({request})=>{
+  const {controller,cleanup}=await serialController(request);
+  try{
+    await controller.closeRound();expect(controller.state.error).toBe('');expect(controller.state.round.status).toBe('closed');
+    expect(controller.state.events).toHaveLength(1);expect(controller.state.events[0].status).toBe('expired');expect(controller.state.events[0].source).toBe('serial');
+  }finally{await cleanup();}
+});
+
+test('REAL API + SYNTHETIC SERIAL: legacy ID event pagination remains readable',async({request})=>{
+  const {client,controller,cleanup}=await serialController(request);
+  try{const data=await client.events(controller.state.round.id,0);expect(data.events[0].source).toBe('serial');expect(data.next_cursor).toBe(data.events[0].id);}
+  finally{await cleanup();}
+});
+
+for(const type of ['supply','substitution','navigation'])test(`REAL BACKEND: unverified ${type} with null source saves and reloads through client`,async({request})=>{
+  const fixture=await prepare(request),client=core.createClient(tokenTransport(request,fixture.merchant.token));
+  let payload,current,put,get;
+  if(type==='navigation'){
+    const map=await (await request.get('/api/store-map')).json();
+    payload={navigation:{layout_revision:map.revision,verified:false,verification_source:null,clearance_m:.2,grid_size_m:.25,fixture_rules:[],pickup_points:[],connections:[]}};
+    current=await client.navigation();put=body=>client.navigation(body);get=()=>client.navigation();
+  }else{
+    const rule={requirement_key:fixture.key,unit_code:'piece',units_supplied:1,verified:false,verification_source:null};
+    if(type==='supply')Object.assign(rule,{product_id:fixture.product.id,title:'未核实草稿'});
+    else{const catalog=await (await request.get('/api/products')).json();Object.assign(rule,{source_product_id:fixture.product.id,target_product_id:catalog.products.find(p=>p.id!==fixture.product.id).id});}
+    payload={rules:[rule]};current=await client.rules(type);put=body=>client.rules(type,body);get=()=>client.rules(type);
+  }
+  const saved=await put({...payload,expected_configuration_revision:current.configuration_revision}),read=await get();
+  expect(read.configuration_revision).toBe(saved.configuration_revision);
+  const value=type==='navigation'?read.navigation:read.rules[0];expect(value.verified).toBe(false);expect(value.verification_source).toBeNull();
+});
+
 test('REAL BACKEND v1.0.2: directory selects units, editing suggests without accepting, closed rounds restore',async({page,request})=>{
   const fixture=await prepare(request);await login(page,fixture.username);await page.goto('/shop/task');
   await page.getByLabel('采购目的',{exact:true}).fill('直接选择真实需求');
