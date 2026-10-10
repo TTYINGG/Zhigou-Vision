@@ -1,0 +1,124 @@
+# 智购任务助手后端契约
+
+版本 **1.0.0**，2026-10-10。接口冻结；本提交时实施状态为 planned，后端交接文档记录 implemented 状态与测试。所有新接口均需现有 X-User-Token（或既有 bearer token）；商家接口需 merchant/admin。所有任务/轮次/事件按当前用户隔离，错误归属返回 404。成功沿用 JSON 对象、没有额外 code/data 包装。字段没有明确可空标记即不可空。时间为 UTC ISO 字符串。id/product_id/revision/quantity 均为 JSON 整数，金额为整数人民币分，购买量为整数销售单位，需求量为经核实 unit_code 的整数单位。禁止把未知换算当 1。
+
+## 公共类型与错误
+
+所有响应带 api_version="1.0.0"。错误示例 HTTP 409：
+```json
+{"error":"购物车已变化，请重新核对","error_code":"STALE_CART","api_version":"1.0.0"}
+```
+错误：400 INVALID_REQUEST/UNKNOWN_UNIT；404 TASK_NOT_FOUND/ROUND_NOT_FOUND/EVENT_NOT_FOUND/PRODUCT_NOT_FOUND；409 ACTIVE_TASK_EXISTS/STALE_TASK/STALE_CART/STALE_LAYOUT/STALE_PLAN/INVALID_STATE/DEVICE_BUSY/DEVICE_UNAVAILABLE/ROUND_CLOSED/EVENT_DECIDED/IDEMPOTENCY_CONFLICT/RECONCILE_REQUIRED/PENDING_EVENTS/PARTIAL_ACK_REQUIRED/BUDGET_EXCEEDED/STOCK_CONFLICT；503 SOLVER_UNAVAILABLE。沿用认证 401、角色 403。
+
+task_revision 从 1 开始；修改目标、接受方案、自报取货、核验决策、人工改量、生命周期变化各递增一次。cart_revision 从 0 开始，同一 SQL 事务对多购物行可递增多次，客户端只比较相等，不能假设 +1。所有原购物入口修改 cart_items 时同样递增，商品价格/有效性变化也使相应购物车失效。layout_revision 为原地图整数版本；navigation_revision 为独立配置整数版本。catalog_fingerprint 为商品/供给/替代资料 SHA256 字符串。核对还绑定此指纹。
+
+任务状态 active/awaiting_payment/completed/partial/cancelled/archived；支付后依据订单快照计算 completed/partial，支付不代表任务完整。取消未支付订单恢复 active，不恢复购物车。轮次 active/closed，close_reason 为字符串或 null。事件 pending/confirmed/ignored/expired；solver_status OPTIMAL/FEASIBLE/INFEASIBLE/UNKNOWN。未证明最优不得标最优。
+
+需求对象（数组最多 24 项，key 唯一）：
+```json
+{"key":"fruit","title":"水果","required_quantity":3,"unit_code":"piece","mandatory":true,"accepted_product_ids":[],"preferred_product_ids":[12],"locked_product_id":null}
+```
+accepted_product_ids 空表示所有经核实供给关系候选；非空缩小候选。preferred 仅软偏好；locked_product_id 非空限制此需求只能分配该 SKU。排除项 excluded_product_ids 为数组。默认 mandatory=true，其余数组默认 []，locked=null。quantity 1..10000；商品购买量也 1..10000。不推断营养/饱腹。人数建议仅草稿，可编辑。
+
+任务完整对象：
+```json
+{"id":7,"user_id":4,"purpose":"三份水果","status":"active","budget_cents":1500,"excluded_product_ids":[],"task_revision":2,"cart_revision":0,"requirements":[{"key":"fruit","title":"水果","required_quantity":3,"unit_code":"piece","mandatory":true,"accepted_product_ids":[],"preferred_product_ids":[],"locked_product_id":null,"planned_quantity":3,"user_picked_quantity":0,"confirmed_allocated_quantity":0,"ordered_allocated_quantity":0,"paid_allocated_quantity":0}],"accepted_plan_id":21,"picked":{},"active_round":null,"order":null,"created_at":"2026-10-10T02:00:00+00:00","updated_at":"2026-10-10T02:00:00+00:00"}
+```
+budget_cents/accepted_plan_id/active_round/order 可 null。五类数量均为需求单位的覆盖量（封顶 required_quantity），不是五个布尔状态。confirmed_allocated 指当前共享购物车经规则分配的覆盖，包括手工目录入口，非声称所有实物被视觉验证；picked 是用户自报。planned 来源已接受方案，ordered/paid 来源订单快照。任务详情另含 activities 数组（最近 100 条）和 plan 对象或 null。
+
+## 任务创建、恢复、生命周期
+
+POST /api/shopping/tasks/preview，200，不持久化/不改车：
+```json
+{"purpose":"买3个水果","people":3}
+```
+```json
+{"api_version":"1.0.0","draft":{"purpose":"买3个水果","budget_cents":null,"requirements":[],"excluded_product_ids":[]},"needs_confirmation":true,"warnings":["请添加并确认具体需求、单位与数量"],"source":"local_rules"}
+```
+只从已维护的 requirement_key/title/unit 和明确数字生成草稿；无法识别时 requirements=[]。people 可空，仅作可编辑数量建议，不能断言足够几人。输入也可带 requirements，原样校验生成草稿。无外部 AI 依赖。
+
+POST /api/shopping/tasks，201（幂等重放 200）：
+```json
+{"purpose":"采购水果","budget_cents":1500,"requirements":[{"key":"fruit","title":"水果","required_quantity":3,"unit_code":"piece","mandatory":true}],"excluded_product_ids":[],"idempotency_key":"create-001"}
+```
+响应 {api_version,task}。key 1..128 字符，按用户+操作隔离；同 key 同规范请求重放，不同请求 409。每用户最多一个 active/awaiting_payment，复用现有共享车，不清空。GET /api/shopping/tasks/current 返回 {api_version,task:null|Task}。GET /api/shopping/tasks?cursor=0&limit=20 返回 {api_version,tasks:[],next_cursor:null|整数}；按 id 降序，cursor=0 首屏，后续 id<cursor，limit 1..100。GET /api/shopping/tasks/{id} 返回 {api_version,task}。
+
+PATCH /api/shopping/tasks/{id}：{expected_task_revision:2,purpose?:string,budget_cents?:integer|null,requirements?:Requirement[],excluded_product_ids?:integer[]}；仅 active，可更改目标；旧方案失效。响应 {api_version,task}。POST /{id}/cancel 与 /{id}/archive：{expected_task_revision:2}；cancel 仅 active，awaiting_payment 先走原订单取消；archive 仅 completed/partial/cancelled；响应 {api_version,task}。
+
+## 方案与取货
+
+POST /api/shopping/tasks/{id}/plans 或 /replan：
+```json
+{"expected_task_revision":1,"objective":"save_money","reason":"库存变化"}
+```
+objective save_money/preference（默认 save_money）；replan 先最小化与已接受方案未锁定购买量的变化，再目标，保留当前车内确认量下界。reason 可空。响应：
+```json
+{"api_version":"1.0.0","plan":{"id":21,"task_id":7,"task_revision":1,"cart_revision":0,"catalog_fingerprint":"sha256...","solver_status":"OPTIMAL","objective":"save_money","total_cents":900,"items":[{"product_id":12,"name":"苹果","quantity":3,"price_cents":300}],"allocations":[{"requirement_key":"fruit","product_id":12,"sales_quantity":3,"supplied_quantity":3,"rule_id":5}],"explanations":[{"rule_id":5,"product_ids":[12],"outcome":"核实供给关系","source_revision":"sha256...","evidence_refs":["商家包装核对"]}],"diagnostics":[],"budget_counterfactual":null}}
+```
+无解 total_cents=null/items=[]，diagnostics 列出冲突；budget_counterfactual 可 {solver_status,required_budget_cents,verified_feasible:true}，仅去预算实际求解验证，OPTIMAL 才称最低。UNKNOWN 不伪称无解。GET /api/shopping/tasks/{id}/plans?cursor=0&limit=20 返回 plans/next_cursor 同任务分页。POST /api/shopping/tasks/{id}/plans/{plan_id}/accept：{expected_task_revision:1,expected_cart_revision:0}；检查方案任务/目录/车版本，接受只更新任务，不自动入车。响应 {api_version,task}。
+
+POST /api/shopping/tasks/{id}/picked：{expected_task_revision:2,product_id:12,quantity:2}；quantity 为自报绝对销售数量，允许 0 撤销，不写购物车；响应 {api_version,task}。
+
+POST /api/shopping/tasks/{id}/cart-items：{expected_task_revision:2,expected_cart_revision:0,product_id:12,quantity:2,reason:"人工数量修正",idempotency_key:"correct-1"}；absolute quantity，0 删除，事务记录活动并增版本，支持手动无硬件闭环。响应 {api_version,task,cart}；stock/active/exclusion 重新检查。
+
+## 核验轮次与事件
+
+POST /api/shopping/tasks/{id}/check-rounds：{expected_task_revision:2,mode:"device"}；mode device/manual，device 要求当前会话拥有绑定且设备 connected，manual 无硬件可用，只人工写量，无虚假视觉事件。响应 {api_version,round:{id:8,task_id:7,status:"active",mode:"device",started_at:ISO,closed_at:null,close_reason:null}}。每任务一个 active。开始提醒清空镜头由客户端实现，不假设系统检测到清空。
+
+GET /api/shopping/check-rounds/{round_id}/events?cursor=0&limit=50：按内部 id 升序，id>cursor；返回 {api_version,round,events:[],next_cursor:最后id或原cursor}，每 1 秒轮询，关闭后可读历史，不要求 websocket。客户端通过完整 Task/round 判断版本与轮次状态。
+```json
+{"id":30,"round_id":8,"device_event_id":"uptime:3","class_label":"apple","source":"serial","received_at":"2026-10-10T02:00:00+00:00","status":"pending","candidates":[{"product_id":12,"name":"苹果","price_cents":300,"stock_quantity":10,"excluded":false}],"decision":null,"confidence":null,"image_alignment":"unavailable"}
+```
+id 是服务器事件 ID，URL 使用它；device_event_id 是原协议事件 ID，不能当实物身份。候选是接收时类别绑定快照，确认时重查；任务匹配仅解释排序，不是 SKU 身份证据。无逐次 confidence 时 null，不赋默认高分。最近画面沿用原 camera/video API，不能声称与事件对齐；不保存图片为视觉证据。
+
+POST /api/shopping/check-events/{event_id}/decision：
+```json
+{"decision":"confirm","product_id":12,"quantity":1,"expected_task_revision":2,"expected_cart_revision":0,"idempotency_key":"decision-30"}
+```
+ignore 时 product_id=null、quantity=0；响应 {api_version,event,task,cart}。相同事件同规范请求重放原决策并返回最新 task/cart，不重复加购；不同 key/payload 决策冲突。确认与加车、活动和版本同一事务。不同原事件不会被当作同一实物自动去重。原同轮次 device_event_id 重复仅入队一次。POST /api/shopping/check-rounds/{round_id}/close：{reason:"用户结束"}，幂等返回 round，未决变 expired。释放/登出/会话失效/断线/uptime 回退/后端重启关闭旧轮次；旧事件不可确认，新轮次不会继承。
+
+## 核对、下单与结果
+
+POST /api/shopping/tasks/{id}/reconcile：{expected_task_revision:3,expected_cart_revision:1}。
+```json
+{"api_version":"1.0.0","reconciliation":{"token":"uuid","task_revision":3,"cart_revision":1,"catalog_fingerprint":"sha256...","solver_status":"OPTIMAL","complete":false,"total_cents":300,"over_budget":false,"requirements":[{"key":"fruit","required_quantity":3,"covered_quantity":1,"missing_quantity":2,"mandatory":true}],"allocations":[],"extras":[],"excluded_product_ids":[],"pending_event_count":0,"stock_conflicts":[]}}
+```
+最多保留覆盖，单个销售单位只分配一项消耗需求。token 无时间 TTL，绑定版本/目录；任何变更失效。pending_event_count>0 不允许下单，先确认/忽略/关闭。extras 为未分配销售数量的 product_id/quantity。
+
+POST /api/shopping/tasks/{id}/checkout：{expected_task_revision:3,expected_cart_revision:1,reconcile_token:"uuid",allow_partial:true,checkout_token:"task-order-001"}。allow_partial 必须 JSON bool，缺少必需需求默认 false 409；超预算/排除/无库存必须修改条件或车再核对，不由 allow_partial 绕过。响应 201 {api_version,task,order}；重放同 token 200，不再创建，订单与任务版本/分配快照同事务。旧 /api/checkout 在活跃任务时返回 RECONCILE_REQUIRED，避免绕过快照。
+
+支付/取消复用 POST /api/orders/{order_number}/pay {payment_method:"wechat"} 和 /cancel（真实值参见现有接口，演示支付）；GET /api/shopping/tasks/{id}/result 返回 {api_version,task,order,allocation_snapshot:null|object}。GET task/current/history/result 刷新订单衍生状态。取消订单不恢复车。五类覆盖量必须据订单快照而非当前车/当前单位规则推导。
+
+## 可通行导航
+
+POST /api/shopping/tasks/{id}/route：{expected_layout_revision:1,start:{floor_id:"floor-1",x:1,z:1},product_ids:[12]}。product_ids 可省略取已接受方案未自报取货项。起点来自用户，绝无 K230 自动定位。
+```json
+{"api_version":"1.0.0","route":{"status":"available","floor_id":"floor-1","start_source":"user","points":[{"floor_id":"floor-1","x":1.0,"z":1.0}],"pickup_points":[{"product_id":12,"floor_id":"floor-1","x":3.0,"z":1.0}],"distance_m":2.0,"distance_unit":"m","unreachable":[],"layout_revision":1,"navigation_revision":2,"warnings":[]}}
+```
+坐标为原地图 x/z（米），非像素。跨层返回多 floor_id 点及明确连接；无连接则 unreachable。status available/partial/unavailable；缺经核实通行配置/起点受阻/布局失效不能返回直线假路线。无路线不阻断购物。route 不承诺全局商品组合+路线联合最优。
+
+## 商家维护（均 GET/PUT，PUT 后返回相同对象）
+
+/api/admin/products/{id}/purchase-profile：
+```json
+{"profile":{"brand":null,"specification":null,"package_quantity":1,"unit_code":"piece","verification_source":"包装实查","verified":true}}
+```
+字段 brand/specification/package_quantity/unit_code/verification_source 可 null，verified=false 未核实；profile 不自动生成供给。GET 未维护返回 profile:null。
+
+/api/admin/products/{id}/recognition-bindings：{bindings:[{class_label:"apple",active:true}]}；类别仅固件已有购物类别，否则400。GET 返回相同；允许多 SKU 绑定同类别。旧唯一 recognition_label 不变；新 SKU 在原商品创建使用唯一兼容标识，另设真实类别关系。
+
+/api/admin/shopping/supply-rules：PUT {rules:[{product_id:12,requirement_key:"fruit",title:"水果",unit_code:"piece",units_supplied:1,verified:true,verification_source:"包装实查"}]}；整个集合替换，GET 带每项 id。未知/未核实关系不用于求解。unit_code 格式 [a-z][a-z0-9_]{0,31}；经核实具体单位、正整数换算由商家录入。首版无单位隐式换算。
+
+/api/admin/shopping/substitution-rules：PUT {rules:[{source_product_id:12,target_product_id:13,requirement_key:"fruit",unit_code:"piece",units_supplied:1,verified:true,verification_source:"同需求供给核对"}]}；集合替换。替代仅为 accepted_product_ids 非空时扩展用户已授权候选关系；用户确认接受替代须将 target 加入 accepted_product_ids，求解前不会静默放宽硬条件。响应 GET 同结构，附 id。plans 可显示 substitution_suggestions 但不会直接入车。
+
+/api/admin/store-navigation：
+```json
+{"navigation":{"layout_revision":1,"verified":true,"verification_source":"门店人工检查","clearance_m":0.2,"grid_size_m":0.25,"fixture_rules":[{"id":"checkout","blocking":true}],"pickup_points":[{"product_id":12,"shelf_id":"shelf-1","floor_id":"floor-1","x":3.0,"z":1.0}],"connections":[]}}
+```
+GET 未维护 navigation:null；PUT 全量替换、navigation_revision 递增，响应 {api_version,navigation,navigation_revision}。walls/shelves 恒阻挡，fixtures 默认阻挡，可显式取消；pickup_points 必须货架外通行位置，服务核查。connections 每项 {id,from:{floor_id,x,z},to:{floor_id,x,z},distance_m:非负数} 双向，仅经维护连接可跨层，缺失不造路线。rotation 按原中心旋转几何，清距明确，4邻接路径不得斜向切角，连接及取货点验证失败 400。地图或 nav 未核实返回降级说明。
+
+## 兼容及版本变更
+
+无任务旧购物、设备、订单接口保持。核验 active 时 serial scan_event 持久化候选队列并且不自动加购；未 active 保留旧流程。串口线程只入队，不求解。同一商品不同 event_id 无身份去重保证；串口无协议重传也不承诺不丢事件。所有客户端不得按 task prior 自动确认 SKU。
+
+后续契约变更先修改本文件/示例/后端测试并注明客户端影响；新增可选字段 patch，破坏字段/语义改 major。
