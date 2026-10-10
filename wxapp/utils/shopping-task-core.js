@@ -2,7 +2,8 @@
   if(typeof module==='object'&&module.exports)module.exports=factory();
   else root.ShoppingTask=factory();
 })(typeof window!=='undefined'?window:this,function(){
-  const VERSION='1.0.0';
+  const VERSION='1.0.1';
+  const SUPPORTED_VERSIONS=['1.0.0',VERSION];
   const error=(message,code)=>Object.assign(new Error(message),{code});
   const id=value=>{if(!Number.isSafeInteger(value)||value<=0)throw error('任务或商品编号无效','INVALID_REQUEST');return value;};
   const money=value=>Number.isSafeInteger(value)?`¥${(value/100).toFixed(2)}`:'金额待核实';
@@ -18,7 +19,7 @@
           throw error('任务接口未联调，请等待后端交付；现有目录和购物车仍可使用','NOT_INTEGRATED');
         throw e;
       }
-      if(!data||data.api_version!==VERSION)throw error('任务接口版本与 v1.0.0 不一致，请联系维护人员','API_CONTRACT_MISMATCH');
+      if(!data||!SUPPORTED_VERSIONS.includes(data.api_version))throw error('任务接口版本未经客户端适配，请联系维护人员','API_CONTRACT_MISMATCH');
       if(field&&!(field in data))throw error('任务接口返回数据不完整','INVALID_RESPONSE');
       const invalid=()=>{throw error('任务接口字段类型与契约不一致','INVALID_RESPONSE');};
       if(['tasks','plans','events','bindings','rules'].includes(field)&&!Array.isArray(data[field]))invalid();
@@ -138,7 +139,7 @@
       finally{if(current(ticket)&&sequence===readSequence){state.loading=false;emit();}}
     }
     async function mutate(operation,fn,apply,signature){
-      if(!active||state.busy)return;
+      if(!active||state.busy||(!state.task&&state.loading))return;
       if(context!==options.context()){context=options.context();generation++;clear();fail(error('登录会话已变化，请重新载入当前任务','SESSION_CHANGED'));return;}
       const ticket=capture();readSequence++;eventSequence++;clearTimeout(timer);state.loading=false;state.busy=true;state.error='';emit();let saved;
       try{

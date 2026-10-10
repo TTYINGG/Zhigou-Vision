@@ -1,14 +1,15 @@
 {
-  "captured_at": "2026-10-10T05:11:45.405Z",
+  "captured_at": "2026-10-10T08:04:48.843Z",
   "source": "真实 FastAPI 临时 SQLite，未使用任务 Mock",
-  "backend_base": "09f001a8fb2a9b816d91158e9b4eab46e4042d3e",
+  "backend_commit": "d62a6862d3f297ce6f7dfcafc5c51ae75ebd7504",
   "request": {
     "method": "GET",
     "path": "/api/shopping/tasks/current"
   },
-  "status": 404,
+  "status": 200,
   "response": {
-    "detail": "Not Found"
+    "api_version": "1.0.1",
+    "task": null
   },
   "taskEndToEndVerified": false
 }

@@ -121,6 +121,6 @@ GET 未维护 navigation:null；PUT 全量替换、navigation_revision 递增，
 
 无任务旧购物、设备、订单接口保持。核验 active 时 serial scan_event 持久化候选队列并且不自动加购；未 active 保留旧流程。串口线程只入队，不求解。同一商品不同 event_id 无身份去重保证；串口无协议重传也不承诺不丢事件。所有客户端不得按 task prior 自动确认 SKU。
 
-后续契约变更先修改本文件/示例/后端测试并注明客户端影响；新增可选字段 patch，破坏字段/语义改 major。
+后续契约变更先修改本文件/示例/后端测试并注明客户端影响；新增可选字段 patch，破坏字段/语义改 major。整合后的共享客户端明确接受已审核的1.0.0与1.0.1；未知补丁/次版本和主版本继续拒绝，后续发布须同步适配测试，不能默认兼容未审核版本。认证同时复用既有Web HttpOnly Cookie和X-Browser-Session，以及小程序用户令牌；真实临时后端已验证两种入口共享任务/购物车。
 
 1.0.1 客户端影响：增加 task.catalog_fingerprint / plan_stale、plan.substitution_suggestions、explanation.rule_type 可选展示字段；沿用旧订单公开 order_number，支付枚举更正为 wechat_demo/alipay_demo；轮询游标不变。purchase profile / supply / substitution 均无隐式品牌识别与单位推断。偏好目标先减少非偏好分配销售单位再省钱；可选需求在主目标同分时尽量覆盖，省钱不会为可选项强制加购。重规划先最小化全方案未锁定数量改动，包含原方案额外项；已有购物车数量始终下界。

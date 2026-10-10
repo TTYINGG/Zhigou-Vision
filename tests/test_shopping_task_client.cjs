@@ -26,6 +26,24 @@ test('unimplemented endpoint, incompatible version and missing field are never s
   await assert.rejects(core.createClient(async()=>response({task:{...task(),task_revision:'2'}})).current(),e=>e.code==='INVALID_RESPONSE');
   await assert.rejects(core.createClient(async()=>{throw Object.assign(new Error('任务不存在'),{status:404,code:'TASK_NOT_FOUND',data:response({})});}).detail(7),e=>e.code==='TASK_NOT_FOUND');
 });
+test('reviewed API patch is supported while unreviewed versions and malformed fields remain rejected',async()=>{
+  const client=core.createClient(async()=>({api_version:'1.0.1',task:null}));
+  assert.equal((await client.current()).task,null);
+  for(const api_version of ['1.0.2','1.1.0','2.0.0','1.0','1.0.1-beta',null])
+    await assert.rejects(core.createClient(async()=>({api_version,task:null})).current(),e=>e.code==='API_CONTRACT_MISMATCH');
+  await assert.rejects(core.createClient(async()=>({api_version:'1.0.1',task:{...task(),cart_revision:'3'}})).current(),e=>e.code==='INVALID_RESPONSE');
+});
+
+test('actions wait for initial recovery so preview cannot discard pending catalog data',async()=>{
+  const recovered=defer();let previews=0;
+  const controller=core.createController({client:{current:()=>recovered.promise,preview:async()=>{previews++;return response({draft:{purpose:'水果'}});}},
+    request:async path=>path.endsWith('/products')?{products:[{id:12,name:'苹果'}]}:path.endsWith('/store-map')?{layout:{floors:[]},revision:1}:{cart:{items:[]}},
+    context:()=>4,identity:()=>4,newId:()=> 'test-key',changed:()=>{}});
+  const reading=controller.refresh();await controller.preview({purpose:'水果'});assert.equal(previews,0);
+  recovered.resolve(response({task:null}));await reading;assert.equal(controller.state.products[0].id,12);
+  await controller.preview({purpose:'水果'});assert.equal(previews,1);assert.equal(controller.state.products[0].id,12);controller.stop();
+});
+
 test('unknown quantity and amount are not converted to valid facts',()=>{
   assert.equal(core.money(null),'金额待核实');assert.equal(core.money(0),'¥0.00');assert.equal(core.money(1001),'¥10.01');
   assert.match(core.solverLabel('FEASIBLE'),/未证明最优/);assert.match(core.solverLabel('UNKNOWN'),/尚未确定/);
