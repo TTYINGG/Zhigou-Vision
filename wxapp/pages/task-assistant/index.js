@@ -25,19 +25,19 @@ Page(sessionPage.withSession({
     const {draft:serverDraft,...presentation}=value;
     const product=id=>value.products.find(p=>p.id===id),task=value.task;
     const plans=value.plans.map(p=>({...p,totalText:core.money(p.total_cents),statusText:core.solverLabel(p.solver_status),acceptable:['OPTIMAL','FEASIBLE'].includes(p.solver_status),
-      accepted:task?.accepted_plan_id===p.id,items:p.items.map(i=>({...i,priceText:core.money(i.price_cents),image:assets.productImage(product(i.product_id)||{id:i.product_id})})),
+      accepted:task?.accepted_plan_id===p.id,details:core.planDetails(p),walkingSegments:core.routeSegments(p.walking_route),stockRows:(p.stock_snapshot||[]).map(v=>({...v,priceText:core.money(v.price_cents)})),items:p.items.map(i=>({...i,priceText:core.money(i.price_cents),image:assets.productImage(product(i.product_id)||{id:i.product_id})})),
       allocations:p.allocations.map(a=>({...a,title:task?.requirements.find(r=>r.key===a.requirement_key)?.title||'需求'})),
       explanations:p.explanations.map(e=>({...e,evidenceText:(e.evidence_refs||[]).join('、')}))}));
     const selectedPlan=value.plans.find(p=>p.id===task?.accepted_plan_id)||task?.plan;
     const events=value.events.map(e=>({...e,sourceText:core.sourceLabel(e.source),statusText:e.status==='confirmed'?'用户已确认':e.status==='ignored'?'用户已忽略':e.status==='expired'?'轮次结束后失效':'待确认',selectedIndex:Math.max(0,e.candidates.findIndex(c=>c.product_id===this.data.candidateChoices[e.id])),
-      candidates:e.candidates.map(c=>({...c,priceText:core.money(c.price_cents),image:assets.productImage(product(c.product_id)||{id:c.product_id})}))}));
+      candidates:e.candidates.map(c=>({...c,priceText:core.money(c.price_cents),profileText:core.profileText(c.purchase_profile),matches:(c.match_explanations||[]).map(m=>({...m,text:`符合需求 ${m.title}：每销售单位供给 ${m.units_supplied} ${m.unit_code}，来源：${m.verification_source}。${m.locked?'用户锁定':m.preferred?'用户偏好':'业务匹配'}`})),image:assets.productImage(product(c.product_id)||{id:c.product_id})}))}));
     const requirements=(task?.requirements||[]).map(r=>({...r,missingPaid:Math.max(0,r.required_quantity-r.paid_allocated_quantity)}));
     let segments=[];try{segments=core.routeSegments(value.route);}catch(e){this.setData({localError:e.message});}
-    const reconciliation=value.reconciliation?{...value.reconciliation,totalText:core.money(value.reconciliation.total_cents),
+    const reconciliation=value.reconciliation?{...value.reconciliation,details:core.reconciliationDetails(value.reconciliation),totalText:core.money(value.reconciliation.total_cents),
       requirements:value.reconciliation.requirements.map(r=>({...r,title:task?.requirements.find(q=>q.key===r.key)?.title||'需求'})),
       extras:value.reconciliation.extras.map(e=>({...e,name:product(e.product_id)?.name||'商品'}))}:null;
     const result=value.result,order=result?.order||task?.order;
-    const update={...presentation,task:task?{...task,requirements}:null,plans,events,pending:value.round?.status==='active'?events.filter(e=>e.status==='pending'):[],reconciliation,
+    const update={...presentation,catalogRows:(value.catalog?.requirements||[]).map(r=>({...r,label:r.title+' · '+r.unit_code})),activities:(task?.activities||[]).map(a=>({...a,text:typeof a==='string'?a:a.summary||'历史记录未提供说明'})),task:task?{...task,requirements}:null,plans,events,pending:value.round?.status==='active'?events.filter(e=>e.status==='pending'):[],reconciliation,
       processed:events.filter(e=>e.status!=='pending'),
       lockProducts:[{name:'不锁定'},...value.products],products:value.products.map(p=>({...p,excludedForm:this.data.draft.excluded_product_ids.includes(p.id)})),
       history:value.history.map(t=>({...t,statusText:core.taskLabel(t.status)})),routeSegments:segments,
@@ -56,6 +56,10 @@ Page(sessionPage.withSession({
   updateRequirement(e){const {index,field}=e.currentTarget.dataset;this.setData({[`draft.requirements[${index}].${field}`]:e.detail.value});},
   mandatory(e){this.setData({[`draft.requirements[${e.currentTarget.dataset.index}].mandatory`]:e.detail.value});},
   addRequirement(){this.setData({'draft.requirements':[...this.data.draft.requirements,{key:'',title:'',required_quantity:1,unit_code:'',mandatory:true,accepted_product_ids:[],preferred_product_ids:[],locked_product_id:null,products:this.data.products.map(p=>({...p,allowed:false,preferred:false}))}]});},
+  catalogRequirement(e){const index=Number(e.currentTarget.dataset.index),row=this.data.catalog?.requirements[Number(e.detail.value)];if(!row)return;try{const selected=core.catalogRequirement(this.data.catalog.requirements,row.key+'|'+row.unit_code);this.setData({[`draft.requirements[${index}]`]:{...selected,products:this.data.products.map(p=>({...p,allowed:false,preferred:false})),lockedName:'不锁定'}});}catch(error){this.setData({localError:error.message});}},
+  retrySuggestion(){return this.data.suggestionObjective==='less_walking'?this.plan({currentTarget:{dataset:{objective:'less_walking'}}}):this.controller?.retrySuggestion();},
+  rounds(){return this.controller?.rounds();},moreRounds(){return this.controller?.rounds(true);},
+  selectRound(e){return this.controller?.selectRound(Number(e.currentTarget.dataset.id));},
   removeRequirement(e){this.setData({'draft.requirements':this.data.draft.requirements.filter((_,i)=>i!==Number(e.currentTarget.dataset.index))});},
   exclude(e){const ids=e.detail.value.map(Number);this.setData({'draft.excluded_product_ids':ids,products:this.data.products.map(p=>({...p,excludedForm:ids.includes(p.id)}))});},
   allowed(e){const index=e.currentTarget.dataset.index,field=e.currentTarget.dataset.field,ids=e.detail.value.map(Number),row=this.data.draft.requirements[index];
@@ -68,12 +72,12 @@ Page(sessionPage.withSession({
     try{const d=this.data.draft;if(!d.purpose.trim())throw new Error('请填写采购目的');if(d.budget!==''&&!/^\d+(\.\d{1,2})?$/.test(String(d.budget)))throw new Error('预算最多保留两位小数');
       const [a,b='']=String(d.budget).split('.'),body={purpose:d.purpose.trim(),budget_cents:d.budget===''?null:Number(a)*100+Number(b.padEnd(2,'0')),requirements:core.requirements(d.requirements),excluded_product_ids:d.excluded_product_ids};
       const result=this.data.active?await this.controller.edit(body):await this.controller.create(body);
-      if(result){this.taskId=result.task.id;this.setData({editing:false,stage:'plans'});await this.controller.refresh(this.taskId);}
+      if(result){this.taskId=result.task.id;this.setData({editing:false,stage:'plans'});if(!this.data.active)await this.controller.refresh(this.taskId);}
     }catch(e){this.setData({localError:e.message});}
   },
   async confirm(content,title){const generation=this.generation,session=api.getSessionContext();return new Promise(resolve=>wx.showModal({title,content,success:r=>resolve(this.current(generation,session)&&r.confirm===true),fail:()=>resolve(false)}));},
   async lifecycle(e){const action=e.currentTarget.dataset.action;if(await this.confirm(action==='cancel'?'取消任务？购物车商品由你自行处理。':'归档此任务？','任务操作'))await this.controller.lifecycle(action);},
-  plan(e){return this.controller?.plan(e.currentTarget.dataset.objective,!!this.data.task?.accepted_plan_id);},
+  plan(e){const objective=e.currentTarget.dataset.objective;if(objective==='less_walking'){const start=this.data.start;if(!start.floor_id||start.x===''||start.z===''||!Number.isFinite(Number(start.x))||!Number.isFinite(Number(start.z))){this.setData({localError:'请在执行取货中主动确认起点楼层与 x/z（米）'});return;}return this.controller?.plan(objective,!!this.data.task?.accepted_plan_id,{floor_id:start.floor_id,x:Number(start.x),z:Number(start.z)});}return this.controller?.plan(objective,!!this.data.task?.accepted_plan_id);},
   plans(){return this.controller?.plans();},morePlans(){return this.controller?.plans(true);},
   accept(e){const p=this.controller.state.plans.find(p=>p.id===Number(e.currentTarget.dataset.id));if(p)this.controller.accept(p);},
   pickedInput(e){this.setData({[`pickedValues.${e.currentTarget.dataset.id}`]:Number(e.detail.value)});},

@@ -10,13 +10,14 @@ export async function shoppingTaskMock(page,options={}){
   function update(){if(!task)return;task.cart_revision++;task.task_revision++;task.requirements=task.requirements.map(r=>({...r,confirmed_allocated_quantity:Math.min(r.required_quantity,cart.items.reduce((sum,i)=>sum+i.quantity,0))}));}
   function setQuantity(id,q){const p=products.find(p=>p.id===id);cart.items=cart.items.filter(i=>i.product_id!==id);if(q)cart.items.push({product_id:id,name:p.name,quantity:q,unit_price_cents:p.price_cents,subtotal_cents:p.price_cents*q});cart.item_count=cart.items.reduce((sum,i)=>sum+i.quantity,0);cart.total_cents=cart.items.reduce((sum,i)=>sum+i.subtotal_cents,0);update();}
   const state=()=>({cart,device:{cart_binding:'mine',connected:true},camera:{available:false}});
-  async function respond(route,body,status=200,version=true){return route.fulfill({status,contentType:'application/json',body:JSON.stringify(version?{api_version:'1.0.0',...body}:body)});}
+  async function respond(route,body,status=200,version=true){return route.fulfill({status,contentType:'application/json',body:JSON.stringify(version?{api_version:'1.0.0',configuration_revision:0,...body}:body)});}
   await page.route('**/api/products',route=>respond(route,{products},200,false));
   await page.route('**/api/state',route=>respond(route,state(),200,false));
   await page.route('**/api/store-map',route=>respond(route,{layout,products,revision:1},200,false));
   await page.route('**/api/cart/device/*',route=>respond(route,state(),200,false));
   await page.route('**/api/shopping/**',async route=>{
     const request=route.request(),path=new URL(request.url()).pathname,method=request.method(),body=request.postDataJSON()||{};calls.push({path,method,body});
+    if(path==='/api/shopping/task-catalog')return respond(route,{requirements:[{key:'fruit',title:'水果',unit_code:'piece',supplies:[]}],products:[]});
     if(path.endsWith('/preview'))return respond(route,{draft:{purpose:body.purpose,budget_cents:null,requirements:[req()],excluded_product_ids:[]},warnings:['Mock 草稿：默认数量建议须用户确认'],needs_confirmation:true,source:'local_rules'});
     if(path==='/api/shopping/tasks'&&method==='POST'){
       task={id:7,user_id:4,status:'active',task_revision:1,cart_revision:0,...body,requirements:body.requirements.map(r=>({...r,planned_quantity:0,user_picked_quantity:0,confirmed_allocated_quantity:0,ordered_allocated_quantity:0,paid_allocated_quantity:0})),accepted_plan_id:null,picked:{},active_round:null,order:null,plan:null,activities:[],created_at:'2026-10-10T02:00:00+00:00',updated_at:'2026-10-10T02:00:00+00:00'};
@@ -33,6 +34,7 @@ export async function shoppingTaskMock(page,options={}){
     }
     if(path.endsWith('/cart-items')){setQuantity(body.product_id,body.quantity);return respond(route,{task,cart});}
     if(path.endsWith('/picked')){task.task_revision++;task.picked[body.product_id]=body.quantity;task.requirements[0].user_picked_quantity=Math.min(task.requirements[0].required_quantity,body.quantity);return respond(route,{task});}
+    if(path.endsWith('/check-rounds')&&method==='GET')return respond(route,{rounds:round?[round]:[],next_cursor:null});
     if(path.endsWith('/check-rounds')){round={id:8,task_id:7,status:'active',mode:body.mode,started_at:'2026-10-10T02:00:00+00:00',closed_at:null,close_reason:null};task.active_round=round;
       events=body.mode==='device'?[{id:30,round_id:8,device_event_id:'MOCK-1',class_label:'apple',source:'contract_fixture',received_at:'2026-10-10T02:00:00+00:00',status:'pending',candidates:products.map(p=>({product_id:p.id,name:p.name,price_cents:p.price_cents,stock_quantity:p.stock_quantity,excluded:false})),decision:null,confidence:null,image_alignment:'unavailable'}]:[];return respond(route,{round});}
     if(path.endsWith('/events')){const cursor=Number(new URL(request.url()).searchParams.get('cursor')||0);return respond(route,{round,events:events.filter(e=>e.id>cursor),next_cursor:events.at(-1)?.id||cursor});}

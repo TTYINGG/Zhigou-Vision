@@ -37,3 +37,14 @@ test('unique candidate still requires explicit SKU choice, and stale close modal
   const p=page();p.visible=true;p.generation=1;p.controller={state:{events:[{id:30,candidates:[{product_id:12}]}]},decision(){throw new Error('should not submit');},closeRound(){throw new Error('stale close');},stop(){}};
   await p.decide(event({id:30}));assert.match(p.data.localError,/主动选择/);const closed=p.closeRound();p.onHide();modal.success({confirm:true});await closed;p.onUnload();
 });
+
+test('native catalog selection copies actual unit and exposes frozen evidence details',()=>{
+  const p=page();p.setData({catalog:{requirements:[{key:'real_fruit',title:'本地核实水果',unit_code:'pack',supplies:[]}]},draft:{requirements:[{}],excluded_product_ids:[]},products:[]});
+  p.catalogRequirement(event({index:0},0));assert.equal(p.data.draft.requirements[0].unit_code,'pack');assert.equal(p.data.draft.requirements[0].key,'real_fruit');
+});
+
+test('loading active-round history while polling is pending keeps polling alive',async()=>{
+  const core=require('../wxapp/utils/shopping-task-core'),round={id:8,status:'active',mode:'device'};let count=0,resolvePoll;
+  const task={...fixture(),active_round:round};const controller=core.createController({client:{current:async()=>version({task}),detail:async()=>version({task}),events:async()=>++count===2?new Promise(resolve=>resolvePoll=resolve):version({round,events:[],next_cursor:0,next_update_cursor:0})},request:async path=>path.endsWith('/products')?{products:[]}:path.endsWith('/store-map')?{layout:{floors:[]},revision:1}:{cart:{items:[]}},context:()=> 'poll-test',identity:()=>4,newId:()=> 'key',changed:()=>{}});
+  await controller.refresh();const timer=Array.from(timers.values()).at(-1),poll=timer();await flush();await controller.roundHistory();resolvePoll(version({round,events:[],next_cursor:0,next_update_cursor:0}));await poll;assert.equal(timers.size,1);controller.stop();assert.equal(timers.size,0);
+});

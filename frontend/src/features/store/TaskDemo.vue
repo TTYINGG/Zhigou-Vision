@@ -1,11 +1,21 @@
 <script setup>
 import { ref, computed } from 'vue';
+import { taskCore } from '@/shared/shopping-task';
 import TaskAssistant from '@/features/commerce/TaskAssistant.vue';
 const state=ref(null),experiment=ref('F'),records=ref([]),started=ref(false);
-const technical=computed(()=>state.value?{api_version:'1.0.0',task_revision:state.value.task?.task_revision,cart_revision:state.value.task?.cart_revision,
-  plans:state.value.plans,events:state.value.events,activities:state.value.task?.activities,route:state.value.route,allocation_snapshot:state.value.result?.allocation_snapshot}:{});
-function record(value){state.value=value;if(started.value)records.value.push({at:new Date().toISOString(),condition:experiment.value,
-  task_status:value.task?.status,task_revision:value.task?.task_revision,cart_revision:value.task?.cart_revision,pending_events:value.events.filter(e=>e.status==='pending').length,
+function publicEvidence(value){
+  if(Array.isArray(value))return value.map(publicEvidence);
+  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).filter(([key])=>!/(token|session|password|credential|authorization)/i.test(key)).map(([key,item])=>[key,publicEvidence(item)]));
+  return value;
+}
+function evidence(value){return publicEvidence({api_version:taskCore.VERSION,
+  input_snapshot:value.task?{purpose:value.task.purpose,requirements:value.task.requirements,budget_cents:value.task.budget_cents,excluded_product_ids:value.task.excluded_product_ids}:null,
+  task_revision:value.task?.task_revision,cart_revision:value.task?.cart_revision,catalog_fingerprint:value.catalog?.catalog_fingerprint,
+  layout_revision:value.layoutRevision,navigation_revision:value.catalog?.navigation_revision,
+  plans:value.plans,events:value.events,activities:value.task?.activities,route:value.route,reconciliation:value.reconciliation,allocation_snapshot:value.result?.allocation_snapshot});}
+const technical=computed(()=>state.value?evidence(state.value):{});
+function record(value){state.value=value;if(started.value)records.value.push({at:new Date().toISOString(),time_source:'客户端观察时间；不作为硬件延迟测量',condition:experiment.value,
+  evidence:evidence(value),task_status:value.task?.status,task_revision:value.task?.task_revision,cart_revision:value.task?.cart_revision,pending_events:value.events.filter(e=>e.status==='pending').length,
   round_mode:value.round?.mode||null,input_sources:[...new Set(value.events.map(e=>e.source))],map_is_demo:value.layout?.is_demo,solver_statuses:value.plans.map(p=>p.solver_status)});}
 function exportRecords(){const blob=new Blob([JSON.stringify({source:'客户端操作观察记录，效果指标仍需真实实验',condition:experiment.value,records:records.value},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='shopping-task-observation.json';a.click();URL.revokeObjectURL(url);}
 </script>

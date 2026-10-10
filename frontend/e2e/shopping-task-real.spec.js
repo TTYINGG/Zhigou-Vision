@@ -10,6 +10,10 @@ async function login(page,identifier){
   await page.getByRole('button',{name:'登录',exact:true}).click();
   await expect(page).toHaveURL(identifier==='e2e_merchant'?'/manage/home':'/shop/home');
 }
+async function configPut(request,path,token,data){
+  const headers={'X-User-Token':token},current=await (await request.get(path,{headers})).json();
+  return request.put(path,{headers,data:{...data,expected_configuration_revision:current.configuration_revision}});
+}
 async function prepare(request){
   const suffix=randomUUID().replaceAll('-','').slice(0,12),username='task_'+suffix,key='fruit_'+suffix;
   const account=await request.post('/api/auth/register',{data:{username,nickname:'真实联调临时顾客',password:'e2e-password-123'}});
@@ -21,10 +25,10 @@ async function prepare(request){
   const catalog=await (await request.get('/api/products')).json();
   const product=catalog.products.find(p=>p.recognition_label==='apple');
   expect(product).toBeTruthy();
-  const saved=await request.put('/api/admin/shopping/supply-rules',{headers:{'X-User-Token':merchant.token},data:{rules:[{
+  const saved=await configPut(request,'/api/admin/shopping/supply-rules',merchant.token,{rules:[{
     product_id:product.id,requirement_key:key,title:'联调水果',unit_code:'piece',units_supplied:1,
     verified:true,verification_source:'临时测试资料：每销售单位一件，非实物包装核实'
-  }]}});
+  }]});
   expect(saved.ok()).toBe(true);
   return {username,key,product,customer,merchant};
 }
@@ -65,6 +69,54 @@ async function pay(page){
   await page.getByRole('link',{name:'← 返回采购任务与支付结果'}).click();
   await page.getByRole('tab',{name:'结果与历史',exact:true}).click();
 }
+
+test('REAL BACKEND v1.0.2: directory selects units, editing suggests without accepting, closed rounds restore',async({page,request})=>{
+  const fixture=await prepare(request);await login(page,fixture.username);await page.goto('/shop/task');
+  await page.getByLabel('采购目的',{exact:true}).fill('直接选择真实需求');
+  await page.getByRole('button',{name:'添加具体需求'}).click();
+  await page.getByLabel('选择已核实需求').selectOption(fixture.key+'|piece');
+  await expect(page.getByLabel('门店需求类别')).toHaveValue(fixture.key);await expect(page.getByLabel('核实单位')).toHaveValue('piece');
+  await page.getByLabel('需求数量',{exact:true}).fill('3');await page.getByRole('button',{name:'用户确认创建任务'}).click();
+  await page.getByRole('button',{name:'计算省钱方案'}).click();await expect(page.getByText('库存输入时间：',{exact:false})).toBeVisible();
+  await page.getByRole('button',{name:'接受此方案（不会自动入车）'}).click();
+  await page.getByRole('tab',{name:'需求确认'}).click();await page.getByRole('button',{name:'修改数量、预算或锁定条件'}).click();
+  await page.getByLabel('需求数量',{exact:true}).fill('4');await page.getByRole('button',{name:'用户确认修改任务'}).click();
+  await expect(page.getByText('库存输入时间：',{exact:false}).first()).toBeVisible();await expect(page.getByText('旧方案已失效，请核对新建议并主动接受',{exact:false})).toBeVisible();
+  await expect(page.getByRole('button',{name:'接受此方案（不会自动入车）'}).first()).toBeEnabled();
+  const state=await (await request.get('/api/state',{headers:{'X-User-Token':fixture.customer.token}})).json();expect(state.cart.items).toHaveLength(0);
+  await page.getByRole('tab',{name:'固定终端核验',exact:true}).click();await page.getByRole('button',{name:'无设备，全手动轮次'}).click();await page.getByRole('button',{name:'确认继续',exact:true}).click();
+  await page.getByRole('button',{name:'明确结束本轮'}).click();await page.getByRole('button',{name:'确认继续',exact:true}).click();
+  await page.reload();await page.getByRole('tab',{name:'固定终端核验',exact:true}).click();await page.getByRole('button',{name:'恢复本轮记录'}).first().click();await expect(page.getByText('已结束 · 全手动轮次',{exact:false})).toBeVisible();
+});
+
+test('REAL BACKEND v1.0.2: old configuration save is refused and draft survives',async({page,request})=>{
+  const fixture=await prepare(request);await login(page,'e2e_merchant');await page.goto('/manage/task-data');await page.getByLabel('任务资料商品').selectOption(String(fixture.product.id));
+  await page.getByLabel('核实品牌').fill('保留的本地草稿');
+  const headers={'X-User-Token':fixture.merchant.token},current=await (await request.get(`/api/admin/products/${fixture.product.id}/purchase-profile`,{headers})).json();
+  const changed=await request.put(`/api/admin/products/${fixture.product.id}/purchase-profile`,{headers,data:{profile:{...current.profile,brand:'另一端已保存'},expected_configuration_revision:current.configuration_revision}});expect(changed.ok()).toBe(true);
+  await page.getByRole('button',{name:'保存并验证单位资料'}).click();await page.getByRole('button',{name:'确认保存',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('草稿已保留');await expect(page.getByLabel('核实品牌')).toHaveValue('保留的本地草稿');
+  expect((await (await request.get(`/api/admin/products/${fixture.product.id}/purchase-profile`,{headers})).json()).profile.brand).toBe('另一端已保存');
+});
+
+test('REAL BACKEND v1.0.2: packaging surplus and cart differences are readable; demo exports actual inputs',async({page,request})=>{
+  const fixture=await prepare(request);
+  const configured=await configPut(request,'/api/admin/shopping/supply-rules',fixture.merchant.token,{rules:[{
+    product_id:fixture.product.id,requirement_key:fixture.key,title:'联调水果',unit_code:'piece',units_supplied:2,verified:true,verification_source:'临时两件装测试资料，非实物核实'
+  }]});expect(configured.ok()).toBe(true);
+  await login(page,fixture.username);await create(page,fixture);await quantity(page,fixture,3);
+  await expect(page.getByText('实际分配供给过量 1 piece',{exact:false})).toBeVisible();
+  await expect(page.getByText(`实际购物车相对已接受方案金额变化：+${core.money(fixture.product.price_cents)}`,{exact:false})).toBeVisible();
+  await expect(page.getByText('已接受方案 → 实际购物车 2 → 3',{exact:false})).toBeVisible();
+  await page.goto('/shop/task-demo');await page.getByRole('button',{name:'开始观察记录',exact:true}).click();
+  await page.getByRole('tab',{name:'差异与结算',exact:true}).click();await expect(page.getByText('实际分配供给过量 1 piece',{exact:false})).toBeVisible();
+  await page.getByText('展开技术细节（仅演示端）',{exact:true}).click();await expect(page.locator('pre')).toContainText('"input_snapshot"');await expect(page.locator('pre')).toContainText('"navigation_revision"');
+  const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'导出原始观察记录'}).click();
+  const stream=await (await downloaded).createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);
+  const exported=JSON.parse(Buffer.concat(chunks).toString('utf8')),evidence=exported.records.at(-1).evidence;
+  expect(evidence.api_version).toBe('1.0.2');expect(evidence.input_snapshot.requirements[0].key).toBe(fixture.key);expect(evidence.reconciliation.requirements[0].surplus_quantity).toBe(1);
+  expect(JSON.stringify(exported)).not.toMatch(/"[^"\s]*(?:token|session|password|authorization)[^"\s]*"\s*:/i);
+});
 
 test('REAL BACKEND: Web cookie and token controller share tasks; stale reconciliation fails; complete payment closes task',async({page,request})=>{
   const fixture=await prepare(request);await login(page,fixture.username);await create(page,fixture);
@@ -162,7 +214,7 @@ test('REAL BACKEND: validated store route renders actual coordinates and unverif
       x:shelf.x+shelf.width/2+u*Math.cos(angle)-v*Math.sin(angle),z:shelf.z+shelf.depth/2+u*Math.sin(angle)+v*Math.cos(angle)};
     const candidate={layout_revision:map.revision,verified:true,verification_source:'临时几何测试配置，非实测门店',clearance_m:.2,grid_size_m:.25,
       fixture_rules:[],pickup_points:[pickup],connections:[]};
-    const put=await request.put('/api/admin/store-navigation',{headers:{'X-User-Token':fixture.merchant.token},data:{navigation:candidate}});
+    const put=await configPut(request,'/api/admin/store-navigation',fixture.merchant.token,{navigation:candidate});
     if(!put.ok())continue;
     for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
       const origin={floor_id:pickup.floor_id,x:pickup.x+dx,z:pickup.z+dz};
@@ -174,6 +226,7 @@ test('REAL BACKEND: validated store route renders actual coordinates and unverif
   }
   expect(expected,'测试地图中必须存在经过后端几何校验的外侧取货点与起点').toBeTruthy();
   expect(expected.points[0]).toMatchObject(start);expect(expected.start_source).toBe('user');expect(expected.distance_unit).toBe('m');
+  await page.getByRole('tab',{name:'方案比较',exact:true}).click();await page.getByRole('button',{name:'按已确认起点计算少走路方案'}).click();await expect(page.getByRole('alert')).toContainText('主动确认起点');
   await page.getByRole('tab',{name:'执行与取货',exact:true}).click();
   await page.getByLabel('起点楼层',{exact:true}).selectOption(start.floor_id);
   await page.getByLabel('起点 x',{exact:true}).fill(String(start.x));await page.getByLabel('起点 z',{exact:true}).fill(String(start.z));
@@ -181,7 +234,12 @@ test('REAL BACKEND: validated store route renders actual coordinates and unverif
   await expect(page.locator('.plan-map canvas')).toBeVisible();await page.getByRole('button',{name:'向右旋转平面图'}).click();
   await page.getByRole('button',{name:'放大平面图'}).click();await expect(page.getByRole('alert')).toHaveCount(0);
   await page.screenshot({path:'../work/shopping-task-real-route.png',fullPage:true});
-  const unverified=await request.put('/api/admin/store-navigation',{headers:{'X-User-Token':fixture.merchant.token},data:{navigation:{...config,verified:false}}});
+  await page.getByRole('tab',{name:'方案比较',exact:true}).click();await page.getByRole('button',{name:'按已确认起点计算少走路方案'}).click();
+  await expect(page.getByText('未证明联合全局最优',{exact:false})).toBeVisible();await expect(page.locator('.plan-card').first()).toContainText('少走路方案');
+  await page.getByRole('tab',{name:'执行与取货',exact:true}).click();
+  const unverified=await configPut(request,'/api/admin/store-navigation',fixture.merchant.token,{navigation:{...config,verified:false}});
   expect(unverified.ok()).toBe(true);
   await page.getByRole('button',{name:'确认起点并请求路线'}).click();await expect(page.getByText('路线不可用，使用货架清单',{exact:false})).toBeVisible();
+  await page.getByRole('tab',{name:'方案比较',exact:true}).click();await page.getByRole('button',{name:'按已确认起点计算少走路方案'}).click();
+  await expect(page.locator('.plan-card').first()).toContainText('求解尚未确定');await expect(page.locator('.plan-card').first().getByRole('button',{name:'接受此方案（不会自动入车）'})).toBeDisabled();
 });
