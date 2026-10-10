@@ -29,25 +29,30 @@ def _variables(model, requirements, products, rules, bounds):
 
 
 def _run(model, objectives, max_seconds=3):
-    solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = max_seconds
-    solver.parameters.num_search_workers = 1
-    solver.parameters.random_seed = 0
+    solver, incumbent = cp_model.CpSolver(), None
     status = cp_model.UNKNOWN
     deadline = monotonic() + max_seconds
     for objective, maximize in objectives:
         remaining = deadline - monotonic()
         if remaining <= 0:
-            return solver, "FEASIBLE" if status == cp_model.OPTIMAL else "UNKNOWN"
+            return (incumbent, "FEASIBLE") if incumbent is not None else (solver, "UNKNOWN")
+        # A later UNKNOWN response must not overwrite a previous verified solution.
+        solver = cp_model.CpSolver()
         solver.parameters.max_time_in_seconds = remaining
+        solver.parameters.num_search_workers = 1
+        solver.parameters.random_seed = 0
         if maximize:
             model.maximize(objective)
         else:
             model.minimize(objective)
         status = solver.solve(model)
+        if status in {cp_model.OPTIMAL, cp_model.FEASIBLE}:
+            incumbent = solver
+        elif status == cp_model.UNKNOWN and incumbent is not None:
+            return incumbent, "FEASIBLE"
         if status != cp_model.OPTIMAL:
             break
-        model.add(objective == int(round(solver.objective_value)))
+        model.add(objective == solver.value(objective))
     return solver, "UNKNOWN" if status == cp_model.MODEL_INVALID else solver.status_name(status)
 
 

@@ -36,3 +36,24 @@
 ## 提交
 
 后端提交标题：`feat: complete shopping task backend contract v1.0.2`；保持main。范围为backend任务模块、两份Python任务测试、shopping-task-api-contract及本报告。提交hash由本轮提交结果及 `git log -1 -- work/backend-completion-report.md` 可复核；不push，交给root统一整合推送。
+
+
+## 2026-10-10 最终后端资源边界修复
+
+基线后端提交 d4dc663；完成两项最终审查要求，并修复整数目标固定的精度问题。仅修改task_walking.py、task_planner.py和专用新回归测试，不改变API字段或真实数据库。
+
+先执行 `tests/test_task_completion_limits.py`，观察三个真实失败：
+
+1. 最后一个枚举组合路线达到101ms/100ms且未完成时，for自然耗尽却标search_complete=true/termination_reason=completed。现在记录路线期限中断，枚举else也检查整体deadline；已有验证seed仍为FEASIBLE，但完整搜索必须false/time_limit。
+2. 真实CP第一个目标OPTIMAL、第二目标仅剩约1ns时返回UNKNOWN，原复用solver覆盖已验证响应。现在每目标使用独立solver并保留最近可行响应；后续UNKNOWN或开始下一阶段前期限耗尽时，保留原解并返回FEASIBLE。
+3. 整数目标2**53+1被objective_value浮点round成2**53，追加的错误等式使可行模型INFEASIBLE。现在只用solver.value(objective)准确整数固定已证明的最优值，继续后续目标。
+
+最终命令：
+
+```powershell
+.venv/Scripts/python -m pytest tests/test_task_completion_limits.py tests/test_shopping_task_completion.py tests/test_shopping_tasks.py tests/test_task_planner.py tests/test_task_navigation.py -q
+```
+
+结果：**73 passed，43.02s，2个已有依赖弃用警告**。三项新测试先红后绿，CP求解器真实运行；期限仅采用可控资源时钟来稳定复现阶段边界，未mock solver结论。git diff --check负责文件无错误。
+
+修复提交标题：`fix: preserve verified shopping solutions at resource limits`，保持main、未push；准确hash见本次提交结果及 `git log -1 -- tests/test_task_completion_limits.py`。完整双端/全仓库回归与发布仍由root整合；物理门店/K230/微信真机及用户收益未补做或声称完成。

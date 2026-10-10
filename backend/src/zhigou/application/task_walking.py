@@ -40,14 +40,15 @@ def search_walking(requirements, products, rules, budget, excluded, fixed, previ
     if base["solver_status"] not in {"OPTIMAL", "FEASIBLE"}:
         search["search_complete"] = base["solver_status"] == "INFEASIBLE"
         return finish(base, "procurement_infeasible" if search["search_complete"] else "time_limit" if monotonic() >= deadline else "solver_limit")
-    best = None
+    best, navigation_interrupted = None, False
     def consider(quantities, allocation):
-        nonlocal best
+        nonlocal best, navigation_interrupted
         remaining = [pid for pid, q in quantities.items() if q > fixed.get(pid, 0)]
         if any(pid not in pickups for pid in remaining):
             return
         route = model.route(start, [pickups[pid] for pid in remaining])
         if route["status"] != "available":
+            navigation_interrupted = navigation_interrupted or monotonic() >= deadline
             return
         cost = sum(by_id[pid]["price_cents"]*q for pid, q in quantities.items())
         change = sum(abs(quantities.get(pid, 0)-(previous or {}).get(pid, 0)) for pid in set(quantities)|set(previous or {}))
@@ -80,8 +81,9 @@ def search_walking(requirements, products, rules, budget, excluded, fixed, previ
         search["feasible_combinations"] += 1
         consider(quantities, allocation)
     else:
-        search["search_complete"] = not uncertain
-        reason = "solver_limit" if uncertain else "completed"
+        deadline_reached = monotonic() >= deadline or navigation_interrupted
+        search["search_complete"] = not uncertain and not deadline_reached
+        reason = "time_limit" if deadline_reached else "solver_limit" if uncertain else "completed"
     if best is None:
         base.update(solver_status="UNKNOWN", items=[], allocations=[], total_cents=None, explanations=[], objective_values=None, changes=[],
             diagnostics=[{"code": "NAVIGATION_UNAVAILABLE" if search["search_complete"] else "WALKING_SEARCH_LIMIT", "detail": "未在有界范围内找到具备完整可通行取货路线的组合"}])
