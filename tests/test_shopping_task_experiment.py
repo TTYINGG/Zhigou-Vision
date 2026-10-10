@@ -35,6 +35,10 @@ def test_runner_reports_actual_solver_and_oracle_without_user_benefit_claims():
     assert case["solver_statuses"] == ["INFEASIBLE", "INFEASIBLE"]
     assert len(case["elapsed_ms"]) == 2 and all(t >= 0 for t in case["elapsed_ms"])
     assert "time_saved_percent" not in report
+    assert isinstance(report["working_tree_dirty"], bool)
+    assert set(report["source_fingerprints"]) == {"runner", "task_planner", "task_inputs"}
+    assert all(len(value) == 64 for value in report["source_fingerprints"].values())
+    assert len(report["input_fingerprint"]) == 64
 
 
 def test_unknown_conversion_and_budget_use_actual_constraints():
@@ -91,4 +95,22 @@ def test_verified_relation_cannot_claim_an_absent_source():
     data = scenario()
     data["rules"][0]["verification_source"] = None
     with pytest.raises(ValueError, match="verification_source"):
+        runner().exhaustive_cost(data, 100)
+
+
+def test_fixed_reference_to_absent_product_matches_solver_even_when_zero():
+    data = scenario()
+    data["requirements"] = data["requirements"][:1]
+    data["fixed_quantities"] = {"999": 0}
+    result = runner().experiment([data], repeat=1, max_combinations=100)["cases"][0]
+    assert result["oracle"]["status"] == "INFEASIBLE"
+    assert result["oracle_agreement"] is True
+
+
+def test_fixed_id_aliases_cannot_silently_erase_confirmed_quantity():
+    import pytest
+    data = scenario()
+    data["products"][0]["stock_quantity"] = 3
+    data["fixed_quantities"] = {"1": 3, "01": 0}
+    with pytest.raises(ValueError, match="canonical"):
         runner().exhaustive_cost(data, 100)

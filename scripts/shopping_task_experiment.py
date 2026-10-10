@@ -4,6 +4,7 @@ The oracle enumerates product-unit assignments independently of CP-SAT. It compa
 minimum price only; it does not prove route, preference or user-experience effects.
 """
 import argparse
+import hashlib
 import itertools
 import json
 import math
@@ -15,6 +16,7 @@ from pathlib import Path
 from time import perf_counter
 
 import ortools
+from zhigou.domain import task_inputs, task_planner
 from zhigou.domain.task_inputs import integer, boolean, unit, text, requirements
 from zhigou.domain.task_planner import solve
 
@@ -54,10 +56,16 @@ def normalize(data):
         raise ValueError("excluded_product_ids must be a list")
     excluded = [integer(pid, "excluded_product_id", 1, 2**31-1) for pid in excluded]
     fixed = {}
-    for key, qty in data.get("fixed_quantities", {}).items():
+    fixed_input = data.get("fixed_quantities", {})
+    if not isinstance(fixed_input, dict):
+        raise ValueError("fixed_quantities must be an object")
+    for key, qty in fixed_input.items():
         if not isinstance(key, str) or not key.isdecimal():
             raise ValueError("Fixed quantity keys must be decimal product IDs")
-        fixed[integer(int(key), "fixed_product_id", 1, 2**31-1)] = integer(qty, "fixed_quantity")
+        pid = integer(int(key), "fixed_product_id", 1, 2**31-1)
+        if str(pid) != key:
+            raise ValueError("Fixed quantity keys must be canonical decimal product IDs")
+        fixed[pid] = integer(qty, "fixed_quantity")
     budget = data.get("budget_cents")
     if budget is not None:
         budget = integer(budget, "budget_cents", 0, 10**9)
@@ -69,7 +77,7 @@ def _oracle(case, limit):
     req, products, rules = case["requirements"], case["products"], case["rules"]
     fixed = case["fixed_quantities"]
     product_ids = {p["id"] for p in products}
-    if any(qty and pid not in product_ids for pid, qty in fixed.items()):
+    if any(pid not in product_ids for pid in fixed):
         return {"status": "INFEASIBLE", "minimum_cents": None, "examined": 0}
     dimensions, choices, estimate = [], [], 1
     for p in products:
@@ -159,10 +167,16 @@ def experiment(inputs, repeat=3, max_combinations=200000):
     try:
         revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[1],
                                   capture_output=True, text=True, check=True).stdout.strip()
+        dirty = bool(subprocess.run(["git", "status", "--porcelain"], cwd=Path(__file__).resolve().parents[1],
+                                   capture_output=True, text=True, check=True).stdout.strip())
     except (OSError, subprocess.CalledProcessError):
-        revision = None
+        revision, dirty = None, None
+    fingerprints = {name: hashlib.sha256(Path(path).read_bytes()).hexdigest() for name, path in
+                    {"runner": __file__, "task_planner": task_planner.__file__, "task_inputs": task_inputs.__file__}.items()}
     return {"schema_version": "1.0", "captured_at": datetime.now(timezone.utc).isoformat(),
-            "source_commit": revision, "python_version": platform.python_version(), "ortools_version": ortools.__version__,
+            "source_commit": revision, "working_tree_dirty": dirty, "source_fingerprints": fingerprints,
+            "input_fingerprint": hashlib.sha256(json.dumps(inputs, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+            "python_version": platform.python_version(), "ortools_version": ortools.__version__,
             "data_source": "supplied_structured_inputs_not_field_measurements", "field_acceptance_complete": False,
             "oracle_scope": "minimum_price_shared_sales_unit_assignment_only", "cases": cases}
 
