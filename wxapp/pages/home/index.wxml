@@ -1,4 +1,5 @@
 <view class="page-shell home-page">
+  <view class="connection-banner" bindtap="openTask" role="button" aria-label="进入智购任务助手"><text class="connection-title">智购任务助手</text><text>确认目标 · 比较方案 · 核验差异 · 恢复当前任务 →</text></view>
   <view class="home-topline"><view><text class="home-brand">ZHIGOU VISION · 智购视界</text><text class="home-greeting">{{greeting}}</text></view><view class="home-avatar" bindtap="openMember">{{avatarText}}</view></view>
   <view wx:if="{{needsConnection}}" class="connection-banner" bindtap="openSettings"><text class="connection-title">连接门店后即可开始</text><text>{{error || '请在连接设置中填写服务器地址'}} →</text></view>
   <view class="home-hero" bindtap="openCatalog"><text class="hero-eyebrow">快速找商品</text><view class="hero-title"><text>想买什么，</text><text>从这里开始。</text></view><text class="hero-note">搜索商品 · 看价格 · 找货架 · 直接加购</text><view class="hero-action">浏览全部商品 <text>↗</text></view><view class="hero-decor decor-one"></view><view class="hero-decor decor-two"></view></view>

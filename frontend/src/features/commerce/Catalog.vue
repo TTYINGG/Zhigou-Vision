@@ -1,7 +1,9 @@
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { Plus, Search } from "lucide-vue-next";
-import { api, post, act, money } from "@/shared/api";
+import { api, post, notify, money, getSessionContext } from "@/shared/api";
+import { createPageWork } from "@/shared/page-work";
+const work=createPageWork(getSessionContext);
 import { productImage, fallbackImage } from "@/shared/assets";
 const products = ref([]),
   search = ref(""),
@@ -20,22 +22,27 @@ const filtered = computed(() =>
   ),
 );
 async function load() {
+  const ticket=work.capture();
   loading.value = true;
   error.value = "";
   try {
-    products.value = (await api("/products")).products;
+    await work.read('products',()=>api('/products'), data=>{products.value=data.products;});
   } catch (e) {
-    error.value = e.message;
+    if(work.current(ticket))error.value = e.message;
   } finally {
-    loading.value = false;
+    if(work.current(ticket))loading.value = false;
   }
 }
 async function add(p) {
+  if(busy.value!==null)return;
+  const ticket=work.capture();
   busy.value = p.id;
-  await act(() => post(`/cart/items/${p.id}/add`), "已加入购物车");
-  busy.value = null;
+  try { await work.write('add',()=>post(`/cart/items/${p.id}/add`),()=>notify('已加入购物车')); }
+  catch(e) { if(work.current(ticket))notify(e.message,true); }
+  finally { if(work.current(ticket))busy.value = null; }
 }
 onMounted(load);
+onUnmounted(()=>work.dispose());
 </script>
 <template>
   <div class="toolbar">

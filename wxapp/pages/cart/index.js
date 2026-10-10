@@ -169,6 +169,7 @@ function getVideoPlaceholderCopy(stage, hasFallback) {
 Page(sessionPage.withSession({
   goBack() { wx.switchTab({ url: "/pages/home/index" }); },
   openGuide() { wx.navigateTo({ url: "/pages/guide/index" }); },
+  openTask() { wx.navigateTo({ url: "/pages/task-assistant/index" }); },
   data: {
     hardwareEnabled: false,
     deviceBinding: "unbound",
@@ -261,6 +262,7 @@ Page(sessionPage.withSession({
   },
 
   onSessionReset() {
+    this.pendingMutation = false;
     this.stopPollingLoops();
     this.stopVideoLoop();
     this.voiceGeneration = (this.voiceGeneration || 0) + 1;
@@ -293,7 +295,7 @@ Page(sessionPage.withSession({
     this.voiceGeneration += 1;
     this.stopPollingLoops({ bumpToken: false });
     this.stopVideoLoop({ bumpGeneration: false });
-    this.setData({ loading: true });
+    this.setData({ loading: true, mutationBusy: Boolean(this.pendingMutation) });
     return Promise.all([
       this.refreshState({ immediate: true }),
       this.loadVideoStatus({ immediate: true }),
@@ -967,7 +969,8 @@ Page(sessionPage.withSession({
 
   clearCart() {
     const session = api.getSessionContext();
-    if (this.data.mutationBusy) return Promise.resolve();
+    const token=this.visibilityToken;
+    if (!this.visible || this.data.mutationBusy) return Promise.resolve();
     if (!this.data.cart || !this.data.cart.items || !this.data.cart.items.length) {
       return Promise.resolve();
     }
@@ -978,7 +981,7 @@ Page(sessionPage.withSession({
         content: "确定要清空当前购物车吗？清空后无法恢复。",
         confirmText: "确定清空",
         cancelText: "取消",
-        success: (result) => {if (!api.isSessionCurrent(session)) return;
+        success: (result) => {if (!api.isSessionCurrent(session) || !this.isVisibleTokenActive(token) || this.data.mutationBusy) { resolve(); return; }
           if (!result.confirm) {
             resolve();
             return;
@@ -990,10 +993,10 @@ Page(sessionPage.withSession({
             data: {},
             timeout: 5000,
           })
-            .then((state) => { if (!api.isSessionCurrent(session)) return; return this.applyState(state); })
-            .catch((error) => { if (!api.isSessionCurrent(session)) return; return this.showError(error, { toast: true, preserveDevice: true }); })
-            .finally(() => {if (!api.isSessionCurrent(session)) return;
-              this.finishMutation();
+            .then((state) => { if (!api.isSessionCurrent(session) || !this.isVisibleTokenActive(token)) return; return this.applyState(state); })
+            .catch((error) => { if (!api.isSessionCurrent(session) || !this.isVisibleTokenActive(token)) return; return this.showError(error, { toast: true, preserveDevice: true }); })
+            .finally(() => {
+              if(api.isSessionCurrent(session))this.finishMutation();
               resolve();
             });
         },
@@ -1228,42 +1231,47 @@ Page(sessionPage.withSession({
 
   removeItem(event) {
     const session = api.getSessionContext();
+    const token = this.visibilityToken;
     const productId = event.currentTarget.dataset.id;
     wx.showModal({
       title: "移除商品",
       content: "确定从购物车中移除这件商品吗？",
-      success: (result) => {if (!api.isSessionCurrent(session)) return;
+      success: (result) => {if (!api.isSessionCurrent(session) || !this.isVisibleTokenActive(token)) return;
         if (result.confirm) this.mutateItem(productId, "remove");
       },
     });
   },
 
   beginMutation() {
+    this.pendingMutation = true;
     this.stateBarrier += 1;
     this.setData({ mutationBusy: true });
   },
 
   finishMutation() {
-    this.setData({ mutationBusy: false });
+    this.pendingMutation = false;
+    if (this.visible) this.setData({ mutationBusy: false });
     if (this.visible) this.scheduleStateLoop(STATE_LOOP_DELAY, this.visibilityToken);
   },
 
   mutateItem(productId, action) {
     const session = api.getSessionContext();
-    if (this.data.mutationBusy || !mutationPaths[action]) return;
+    const token=this.visibilityToken;
+    if (!this.visible || this.data.mutationBusy || !mutationPaths[action]) return;
     this.beginMutation();
     api.request(`/api/cart/items/${productId}${mutationPaths[action]}`, {
       method: "POST",
       data: action === "decrement" ? { quantity: 1 } : {},
     })
-      .then((state) => { if (!api.isSessionCurrent(session)) return; return this.applyState(state); })
-      .catch((error) => { if (!api.isSessionCurrent(session)) return; return this.showError(error, { toast: true, preserveDevice: true }); })
+      .then((state) => { if (!api.isSessionCurrent(session) || !this.isVisibleTokenActive(token)) return; return this.applyState(state); })
+      .catch((error) => { if (!api.isSessionCurrent(session) || !this.isVisibleTokenActive(token)) return; return this.showError(error, { toast: true, preserveDevice: true }); })
       .finally(() => { if (!api.isSessionCurrent(session)) return; return this.finishMutation(); });
   },
 
   checkout() {
     const session = api.getSessionContext();
-    if (this.data.mutationBusy || !this.data.cart.items.length) return;
+    const token=this.visibilityToken;
+    if (!this.visible || this.data.mutationBusy || !this.data.cart.items.length) return;
     if (!this.checkoutToken) this.checkoutToken = createCheckoutToken();
     const checkoutToken = this.checkoutToken;
     this.beginMutation();
@@ -1272,10 +1280,13 @@ Page(sessionPage.withSession({
       data: { checkout_token: checkoutToken },
     })
       .then((state) => {if (!api.isSessionCurrent(session)) return;
-        this.applyState(state);
         if (state.order && state.order.order_number) {
           orderCache.putOrder(state.order);
           this.checkoutToken = "";
+        }
+        if(!this.isVisibleTokenActive(token))return;
+        this.applyState(state);
+        if (state.order && state.order.order_number) {
           wx.navigateTo({
             url: `/pages/payment/index?orderNumber=${encodeURIComponent(state.order.order_number)}`,
           });
@@ -1283,7 +1294,7 @@ Page(sessionPage.withSession({
         }
         wx.showToast({ title: "结算完成", icon: "success" });
       })
-      .catch((error) => { if (!api.isSessionCurrent(session)) return; return this.showError(error, { toast: true, preserveDevice: true }); })
+      .catch((error) => { if (!api.isSessionCurrent(session) || !this.isVisibleTokenActive(token)) return; return this.showError(error, { toast: true, preserveDevice: true }); })
       .finally(() => { if (!api.isSessionCurrent(session)) return; return this.finishMutation(); });
   },
 

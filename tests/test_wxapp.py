@@ -33,6 +33,7 @@ def test_mini_program_declares_complete_page_tree():
         "pages/rag-demo/index",
         "pages/store-editor/index",
         "pages/merchant-gifts/index",
+        "pages/task-assistant/index",
     ]
     for page in config["pages"]:
         for suffix in ("js", "json", "wxml", "wxss"):

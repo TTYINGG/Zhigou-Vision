@@ -1,16 +1,17 @@
 <view class="map-page">
-  <text class="eyebrow">智购视界 · 立体超市</text>
+  <text class="eyebrow">智购视界 · 门店空间</text>
   <text class="title">商品在哪里，一眼就找到。</text>
   <text class="intro">拖动旋转 · 双指缩放 · 点击货架查看商品</text>
   <text wx:if="{{isDemo}}" class="demo-badge">演示布局 · 非实际门店平面图</text>
   <view class="model-panel">
+    <view class="controls"><button size="mini" data-view="2d" bindtap="changeView" disabled="{{view==='2d'}}">二维平面</button><button size="mini" data-view="3d" bindtap="changeView" disabled="{{view==='3d'}}">立体货架</button></view>
     <picker range="{{floors}}" range-key="name" value="{{floorIndex}}" bindchange="changeFloor"><view class="intro">当前楼层：{{floors[floorIndex].name}} · 点击切换</view></picker>
   <view wx:if="{{selected}}" class="selection"><text class="selected-name">{{selected.name}}</text><text>{{selected.map_message}}</text><text class="price">{{selected.price_display}} / {{selected.unit || '销售单位待补充'}} · 库存 {{selected.stock_quantity}}</text></view>
   <view wx:elif="{{selectedShelf}}" class="selection"><text class="selected-name">{{selectedShelf.zone}} · {{selectedShelf.name}}</text><text>共 {{selectedShelf.levels}} 层，点击下方商品查看具体层数。</text></view>
-    <text class="note">青蓝色：目标货架 · 金黄色：商品所在层</text>
+    <text class="note">{{view==='3d'?'青蓝色：目标货架 · 金黄色：商品所在层':'青蓝色：目标货架；通行路线尚未联调'}}</text>
     <canvas type="2d" id="store-model" class="model-canvas" bindtouchstart="touchStart" catchtouchmove="touchMove" bindtouchend="touchEnd" bindtouchcancel="touchCancel"></canvas>
     <view class="controls"><button size="mini" bindtap="rotateLeft">↶</button><button size="mini" bindtap="rotateRight">↷</button><button size="mini" bindtap="zoomIn">＋</button><button size="mini" bindtap="zoomOut">−</button><button size="mini" bindtap="resetView">重置</button></view>
-    <text class="note">层数从下往上计算，包装形状为示意。</text>
+    <text class="note">层数从下往上计算，包装形状为示意，不表示真实库存数量。起点与到达需主动确认，设备画面不会更新店内位置。</text>
   </view>
   <text wx:if="{{loading}}" class="intro">正在加载超市模型…</text>
   <view wx:if="{{error}}" class="error"><text>{{error}}</text><button wx:if="{{!loading}}" size="mini" bindtap="loadMap">重新加载</button></view>

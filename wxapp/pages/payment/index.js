@@ -33,6 +33,7 @@ function getAmountBreakdown(order) {
 
 Page(sessionPage.withSession({
   data: {
+    taskId: 0,
     orderNumber: "",
     order: null,
     loading: true,
@@ -49,7 +50,7 @@ Page(sessionPage.withSession({
 
   onLoad(options) {
     const orderNumber = decodeURIComponent((options && options.orderNumber) || "");
-    this.setData({ orderNumber });
+    this.setData({ orderNumber, taskId: Number(options && options.taskId) || 0 });
   },
 
   onShow() {
@@ -178,7 +179,7 @@ Page(sessionPage.withSession({
       wx.showToast({ title: "支付成功", icon: "success" });
       if (!await this.waitForPayment(350, work)) return;
       if (!this.isPaymentWorkActive(work)) return;
-      wx.redirectTo({ url: `/pages/payment-success/index?orderNumber=${encodeURIComponent(order.order_number)}` });
+      wx.redirectTo({ url: `/pages/payment-success/index?orderNumber=${encodeURIComponent(order.order_number)}${this.data.taskId ? '&taskId='+this.data.taskId : ''}` });
     } catch (error) {
       if (!this.isPaymentWorkActive(work)) return;
       this.setData({ paymentBusy: false, paymentPhase: "ready", paymentStage: 0,

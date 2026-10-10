@@ -3,10 +3,12 @@ import { uuid } from "@/shared/uuid";
 import { useConfirm } from "@/shared/confirmation";
 import { computed, ref, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
-import { api, post, act, money, notify, browserMediaUrl } from "@/shared/api";
+import { api, post, money, notify, browserMediaUrl, getSessionContext } from "@/shared/api";
+import { createPageWork } from "@/shared/page-work";
 import { productImage, fallbackImage } from "@/shared/assets";
 import ShoppingAssistant from "@/shared/components/ShoppingAssistant.vue";
 const confirmAction = useConfirm();
+const work = createPageWork(getSessionContext);
 const state = ref(null),
   error = ref(""),
   busy = ref(false),
@@ -22,20 +24,21 @@ const filteredProducts = computed(() => products.value.filter(p =>
 async function loadProducts() {
   productsLoading.value = true;
   productsError.value = "";
-  try { products.value = (await api("/products")).products || []; }
-  catch (e) { productsError.value = e.message; }
-  finally { productsLoading.value = false; }
+  const ticket=work.capture();
+  try { await work.read('products',()=>api('/products'), data=>{products.value=data.products||[];}); }
+  catch (e) { if(work.current(ticket))productsError.value = e.message; }
+  finally { if(work.current(ticket))productsLoading.value = false; }
 }
 function imageError(event) {
   event.target.onerror = null;
   event.target.src = fallbackImage;
 }
 async function load() {
+  const ticket=work.capture();
   try {
-    const [data, video] = await Promise.all([
+    await work.read('cart',()=>Promise.all([
       api("/state"), api("/video/status").catch(() => null),
-    ]);
-    if (alive) {
+    ]),([data,video])=>{
       state.value = data;
       error.value = "";
       const ownsDevice = data.device?.cart_binding === "mine";
@@ -51,23 +54,25 @@ async function load() {
       if (frame.value !== nextFrame) frameError.value = false;
       frame.value = nextFrame;
       frameSource.value = ownsDevice && wifi ? "WiFi 实时画面" : ownsDevice && usb ? "USB 备用画面" : "";
-    }
+    });
   } catch (e) {
-    error.value = e.message;
+    if(work.current(ticket))error.value = e.message;
   }
 }
 async function change(path, confirmation) {
+  const ticket=work.capture();
   if (busy.value) return;
   if (confirmation && !await confirmAction(confirmation, { title: path === "/cart/clear" ? "清空购物车" : "移除商品", confirmText: path === "/cart/clear" ? "确认清空" : "确认移除", danger: true })) return;
-  if (busy.value) return;
+  if (busy.value || !work.current(ticket)) return;
   busy.value = true;
   try {
-    const data = await act(() => post(path));
-    if (data) await load();
-  } finally { busy.value = false; }
+    await work.write('cart-mutation',()=>post(path),async()=>{await load();});
+  } catch(e) { if(work.current(ticket))notify(e.message,true); }
+  finally { if(work.current(ticket))busy.value = false; }
 }
 let checkoutToken = null;
 async function checkout() {
+  const ticket=work.capture();
   if (busy.value) return;
   if (!await confirmAction("确认以当前购物车创建待支付订单？", {
     title: "结算商品", confirmText: "确认结算", presentation: "page",
@@ -77,20 +82,17 @@ async function checkout() {
       { label: "订单状态", value: "创建后待支付" },
     ],
   })) return;
-  if (busy.value) return;
+  if (busy.value || !work.current(ticket)) return;
   busy.value = true;
   try {
   checkoutToken ||= uuid();
-  const result = await act(
-    () => post("/checkout", { checkout_token: checkoutToken }),
-    "订单已创建",
-  );
-  if (result) {
+  await work.write('cart-mutation',()=>post('/checkout',{checkout_token:checkoutToken}), result=>{
     checkoutToken = null;
+    notify('订单已创建');
     router.push(`/shop/orders/${result.order.order_number}`);
-  }
-  } catch (error) { if (error.code !== "STALE_SESSION") notify(error.message, true); }
-  finally { busy.value = false; }
+  });
+  } catch (error) { if (work.current(ticket) && error.code !== "STALE_SESSION") notify(error.message, true); }
+  finally { if(work.current(ticket))busy.value = false; }
 }
 async function poll() {
   await load();
@@ -99,10 +101,12 @@ async function poll() {
 onMounted(() => { poll(); loadProducts(); });
 onUnmounted(() => {
   alive = false;
+  work.dispose();
   clearTimeout(timer);
 });
 </script>
 <template>
+  <p class="hint"><RouterLink to="/shop/task">智购任务助手：恢复采购目标、核对差异与任务结算 →</RouterLink></p>
   <p v-if="error" class="error-message">{{ error }} <button @click="load">重试</button></p>
   <div class="shopping-workspace">
     <aside class="device-column">

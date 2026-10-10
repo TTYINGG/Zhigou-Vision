@@ -1,8 +1,10 @@
 <script setup>
 import { useConfirm } from "@/shared/confirmation";
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onUnmounted } from "vue";
 import { useRoute } from "vue-router";
-import { api, post, act, money } from "@/shared/api";
+import { api, post, notify, money, getSessionContext } from "@/shared/api";
+import { createPageWork } from "@/shared/page-work";
+const work=createPageWork(getSessionContext);
 import DataTable from "@/shared/components/DataTable.vue";
 const confirmAction = useConfirm();
 const route = useRoute(),
@@ -18,18 +20,18 @@ const columns = [
   { key: "subtotal_cents", label: "小计", money: true },
 ];
 async function load() {
+  const ticket=work.capture();
   try {
-    order.value = (
-      await api(
+    await work.read('order',()=>api(
         `${staff ? "/admin" : ""}/orders/${encodeURIComponent(route.params.number)}`,
-      )
-    ).order;
-    error.value = "";
+      ), data=>{order.value=data.order;error.value='';});
   } catch (e) {
-    error.value = e.message;
+    if(work.current(ticket))error.value = e.message;
   }
 }
 async function update(action) {
+  if(busy.value)return;
+  const ticket=work.capture();
   if (
     !await confirmAction(
       action === "pay"
@@ -39,20 +41,21 @@ async function update(action) {
     )
   )
     return;
+  if(busy.value || !work.current(ticket))return;
   busy.value = true;
-  const result = await act(
-    () =>
+  try { await work.write('order-mutation', () =>
       post(`/orders/${encodeURIComponent(route.params.number)}/${action}`, {
         payment_method: method.value,
       }),
-    action === "pay" ? "模拟支付成功" : "订单已取消",
-  );
-  if (result) await load();
-  busy.value = false;
+    async()=>{notify(action==='pay'?'模拟支付成功':'订单已取消');await load();}); }
+  catch(e) { if(work.current(ticket))notify(e.message,true); }
+  finally { if(work.current(ticket))busy.value = false; }
 }
 onMounted(load);
+onUnmounted(()=>work.dispose());
 </script>
 <template>
+  <RouterLink v-if="route.query.taskId" :to="{path:'/shop/task',query:{taskId:route.query.taskId}}" class="back-link">← 返回采购任务与支付结果</RouterLink>
   <RouterLink :to="route.meta.parent" class="back-link"
     >← 返回{{ route.meta.parentTitle }}</RouterLink
   >

@@ -19,7 +19,8 @@
     "pages/knowledge/index",
     "pages/rag-demo/index",
     "pages/store-editor/index",
-    "pages/merchant-gifts/index"
+    "pages/merchant-gifts/index",
+    "pages/task-assistant/index"
   ],
   "window": {
     "navigationBarTitleText": "智购视界",
