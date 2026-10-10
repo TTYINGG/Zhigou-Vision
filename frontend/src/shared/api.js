@@ -13,6 +13,7 @@ export function notify(text, error = false) {
   }, 5500);
 }
 let authEpoch = 0;
+export function getSessionContext() { return authEpoch; }
 export function setSessionUser(user) {
   authEpoch++;
   session.user = user;

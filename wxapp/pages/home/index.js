@@ -34,6 +34,7 @@ function decorateRecommendations(items, cart) {
 Page(sessionPage.withSession({
   openFeature(event){const page=event.currentTarget.dataset.page;if(page==='catalog')wx.switchTab({url:'/pages/catalog/index'});else wx.navigateTo({url:'/pages/'+page+'/index'});},
   openGuide() { wx.navigateTo({ url: "/pages/guide/index" }); },
+  openTask() { wx.navigateTo({ url: "/pages/task-assistant/index" }); },
   openMap() { wx.navigateTo({ url: "/pages/store-map/index" }); },
   openCatalog() { wx.switchTab({ url: "/pages/catalog/index" }); },
   openSettings() { wx.navigateTo({ url: "/pages/settings/index" }); },

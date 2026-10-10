@@ -28,7 +28,9 @@ function resize() {
   model.resize(rect.width, rect.height);
 }
 function down(e) {
+  if(!e.isPrimary)return;
   drag = {
+    id:e.pointerId,
     x: e.clientX,
     y: e.clientY,
     startX: e.clientX,
@@ -38,14 +40,15 @@ function down(e) {
   canvas.value.setPointerCapture(e.pointerId);
 }
 function move(e) {
-  if (!drag) return;
+  if (!drag || drag.id!==e.pointerId) return;
   drag.moved ||=
     Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 5;
-  model.orbit(e.clientX - drag.x, e.clientY - drag.y);
+  if(drag.moved)model.orbit(e.clientX - drag.x, e.clientY - drag.y);
   drag.x = e.clientX;
   drag.y = e.clientY;
 }
 function up(e) {
+  if(!drag||drag.id!==e.pointerId)return;
   if (drag && !drag.moved) {
     const rect = canvas.value.getBoundingClientRect(),
       id = model.hitTest(e.clientX - rect.left, e.clientY - rect.top);

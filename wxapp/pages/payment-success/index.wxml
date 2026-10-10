@@ -1,9 +1,10 @@
 <view class="page-shell success-page">
   <view wx:if="{{order}}" class="success-content">
     <view class="success-mark">✓</view>
-    <text class="success-title">购物完成</text>
+    <text class="success-title">{{taskId ? '订单支付结果' : '购物完成'}}</text>
     <text class="success-amount">{{order.total_display}}</text>
-    <text class="success-caption">订单已支付，感谢你的使用</text>
+    <text class="success-caption">{{order.payment_status === 'paid' ? '订单已支付，感谢你的使用' : '订单支付状态需重新核实'}}</text>
+    <view wx:if="{{taskId}}" class="points-result"><text>{{taskResult ? taskResult.statusText : '采购任务结果正在核实'}}</text><text wx:if="{{taskResult.partial}}">订单已支付，任务部分完成。</text><text wx:for="{{taskResult.requirements}}" wx:key="key">{{item.title}}：已支付覆盖 {{item.paid_allocated_quantity}}，缺少 {{item.missing}} {{item.unit_code}}</text><text wx:if="{{taskError}}">{{taskError}}</text><button bindtap="openTask">查看采购任务结果与缺项</button></view>
     <view class="points-result"><text class="points-result-title">本次获得 +{{order.points_awarded || 0}} 积分</text><text>当前积分 {{points}}</text></view>
     <view class="success-actions"><button class="primary-button" bindtap="viewOrder">查看订单</button><button class="secondary-button" bindtap="continueShopping">继续购物</button></view>
   </view>

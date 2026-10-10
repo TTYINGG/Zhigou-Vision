@@ -1,4 +1,5 @@
 <view class="page-shell cart-page">
+  <view class="catalog-secondary-entry"><button bindtap="openTask">智购任务助手：恢复目标、核对差异与任务结算 →</button></view>
   <view class="catalog-secondary-entry"><button class="catalog-entry-button" bindtap="goBack">← 返回首页</button><button class="catalog-entry-button" bindtap="openGuide">智能导购</button></view>
   <view class="page-header">
     <view>

@@ -5,8 +5,9 @@ import { computed, ref, onMounted, onUnmounted, watch } from "vue";
 import { useRoute, onBeforeRouteLeave } from "vue-router";
 import { api, notify, session } from "@/shared/api";
 import StoreModel from "@/shared/components/StoreModel.vue";
+import PlanMap from "@/shared/components/PlanMap.vue";
 const confirmAction = useConfirm();
-const view = ref("3d"),
+const view = ref(useRoute().path.startsWith('/manage') ? "3d" : "2d"),
   level = ref(null);
 const moduleName = ref(""),
   moduleId = ref("");
@@ -65,11 +66,12 @@ function transform(o) {
   return `rotate(${o.rotation || 0} ${o.x + o.width / 2} ${o.z + o.depth / 2})`;
 }
 function mapPoint(event, svg) {
-  const rect = svg.getBoundingClientRect();
-  return {
-    x: ((event.clientX - rect.left) / rect.width) * (floor.value.width + 2) - 1,
-    z: ((event.clientY - rect.top) / rect.height) * (floor.value.depth + 2) - 1,
-  };
+  // SVG may be letterboxed: its screen transform, rather than the bounding
+  // rectangle, maps mouse/touch coordinates to the floor's x/z coordinates.
+  const matrix = svg.getScreenCTM();
+  if (!matrix) return null;
+  const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+  return { x:point.x, z:point.y };
 }
 function selectObject(id) {
   if (busy.value) return;
@@ -83,12 +85,14 @@ function startDrag(event, item) {
   if (!editable || view.value !== "2d") return;
   const svg = event.currentTarget.ownerSVGElement;
   const point = mapPoint(event, svg);
+  if (!point) return;
   dragging = { id: item.id, dx: point.x - item.x, dz: point.z - item.z };
   svg.setPointerCapture?.(event.pointerId);
 }
 function moveDrag(event) {
   if (busy.value || !dragging || !object.value || object.value.id !== dragging.id) return;
   const point = mapPoint(event, event.currentTarget);
+  if (!point) return;
   const step = snapToGrid.value ? 0.5 : 0.05;
   object.value.x = Math.max(0, Math.min(floor.value.width - object.value.width, Math.round((point.x - dragging.dx) / step) * step));
   object.value.z = Math.max(0, Math.min(floor.value.depth - object.value.depth, Math.round((point.z - dragging.dz) / step) * step));
@@ -356,7 +360,7 @@ watch(
           :selected="selected"
           :level="level"
           @select="selectObject"
-        /><svg
+        /><PlanMap v-else-if="!editable" :layout="layout" :floor-id="floorId" :selected="selected" @select="selectObject" @error="error=$event" /><svg
           v-else-if="floor"
           :viewBox="`-1 -1 ${floor.width + 2} ${floor.depth + 2}`"
           role="img"

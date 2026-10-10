@@ -103,7 +103,7 @@
       this.animationTimer = null;
     }
     resize(width, height) { this.width = width; this.height = height; this.draw(); }
-    setLayout(layout) { this.layout = layout; if (!(layout.floors || []).some(floor => floor.id === this.floorId)) this.floorId = (layout.floors || [])[0]?.id || "floor-1"; this.draw(); }
+    setLayout(layout) { this.layout = layout; if (!layout) { this.draw(); return; } if (!(layout.floors || []).some(floor => floor.id === this.floorId)) this.floorId = (layout.floors || [])[0]?.id || "floor-1"; this.draw(); }
     setFloor(id) { this.floorId = id; this.shelfId = null; this.level = null; this.draw(); }
     select(shelfId, level) { this.shelfId = shelfId || null; this.level = level || null; const shelf = this.layout && [...this.layout.shelves, ...(this.layout.walls || []), ...(this.layout.fixtures || [])].find(item => item.id === shelfId); if (shelf && shelf.floor_id) this.floorId = shelf.floor_id; this.draw(); }
     orbit(dx, dy) { this.yaw += dx * 0.009; this.tilt = clamp(this.tilt + dy * 0.004, 0.28, 1.2); this.draw(); }
@@ -251,5 +251,75 @@
       });
     }
   }
+  // Rendering input, not an API schema. The contract adapter must explicitly
+  // pass server floor IDs and validated x/z vertices; never shelf centres.
+  class PlanView extends StoreModel {
+    constructor(ctx, width, height) { super(ctx,width,height); this.yaw=0; this.routes=[]; }
+    reset() { this.yaw=0; this.zoom=1; this.draw(); }
+    orbit(dx) { this.yaw+=dx*.009; this.draw(); }
+    setLayout(layout) { this.routes=[]; super.setLayout(layout); }
+    setRoutes(segments) {
+      this.routes=[];this.draw();
+      if (!Array.isArray(segments)) throw new TypeError('路线分段必须是数组');
+      const copy=segments.map(segment=>{
+        const floor=this.layout?.floors?.find(item=>item.id===segment.floorId);
+        if (!floor || !Array.isArray(segment.points) || !segment.points.length)
+          throw new TypeError('路线缺少有效楼层或坐标');
+        const points=segment.points.map(point=>{
+          if (!Number.isFinite(point.x) || !Number.isFinite(point.z) || point.x<0 || point.z<0 || point.x>floor.width || point.z>floor.depth)
+            throw new TypeError('路线坐标无效或超出楼层范围');
+          return {x:point.x,z:point.z};
+        });
+        return {floorId:segment.floorId,points};
+      });
+      this.routes=copy; this.draw();
+    }
+    project(x,y,z) {
+      const layout=this.viewLayout, px=x-layout.width/2,pz=z-layout.depth/2,scale=this.projection.scale;
+      return {x:this.width/2+(px*Math.cos(this.yaw)-pz*Math.sin(this.yaw))*scale,
+        y:this.height/2+(px*Math.sin(this.yaw)+pz*Math.cos(this.yaw))*scale};
+    }
+    groundPoint(x,y) {
+      const layout=this.viewLayout,px=(x-this.width/2)/this.projection.scale,pz=(y-this.height/2)/this.projection.scale;
+      return {x:layout.width/2+px*Math.cos(this.yaw)+pz*Math.sin(this.yaw),
+        z:layout.depth/2-px*Math.sin(this.yaw)+pz*Math.cos(this.yaw)};
+    }
+    draw() {
+      const ctx=this.ctx; ctx.clearRect(0,0,this.width,this.height); this.hits=[];
+      const floor=this.layout?.floors?.find(item=>item.id===this.floorId);
+      if (!floor || !(floor.width>0) || !(floor.depth>0)) { this.viewLayout=null; return; }
+      this.viewLayout={...this.layout,width:floor.width,depth:floor.depth};
+      const w=Math.abs(floor.width*Math.cos(this.yaw))+Math.abs(floor.depth*Math.sin(this.yaw));
+      const h=Math.abs(floor.width*Math.sin(this.yaw))+Math.abs(floor.depth*Math.cos(this.yaw));
+      this.projection={scale:Math.min(this.width/(w+2),this.height/(h+2))*this.zoom};
+      const project=(x,z)=>this.project(x,0,z);
+      this.polygon([[0,0],[floor.width,0],[floor.width,floor.depth],[0,floor.depth]].map(([x,z])=>project(x,z)),'#edf3ef','#aec5b6',1);
+      const objects=[...(this.layout.shelves||[]),...(this.layout.walls||[]),...(this.layout.fixtures||[])];
+      objects.filter(item=>item.floor_id===this.floorId).forEach(item=>{
+        const points=[[item.x,item.z],[item.x+item.width,item.z],[item.x+item.width,item.z+item.depth],[item.x,item.z+item.depth]]
+          .map(([x,z])=>this.objectProject(x,0,z,item));
+        if (!points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))) return;
+        this.polygon(points,item.id===this.shelfId?'#16b8cc':item.color||'#8fa799','#ffffff',1);
+        this.hits.push({id:item.id,points});
+        const centre=this.objectProject(item.x+item.width/2,0,item.z+item.depth/2,item);
+        ctx.font='11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#173e32';
+        ctx.fillText(item.name||'',centre.x,centre.y);
+      });
+      (this.routes||[]).filter(segment=>segment.floorId===this.floorId).forEach(segment=>{
+        const points=segment.points.map(p=>project(p.x,p.z));
+        // Separate subpaths preserve breaks and cross-floor boundaries. No
+        // smoothing, inferred connections, local routing or collision claims.
+        ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);
+        points.slice(1).forEach(point=>ctx.lineTo(point.x,point.y));
+        ctx.strokeStyle='#087f78';ctx.lineWidth=4;ctx.stroke();
+        ctx.fillStyle='#087f78';ctx.fillRect(points[0].x-3,points[0].y-3,6,6);
+      });
+      const entrance=this.layout.entrance;
+      if(entrance?.floor_id===this.floorId && Number.isFinite(entrance.x)&&Number.isFinite(entrance.z)) {
+        const p=project(entrance.x,entrance.z);ctx.fillStyle='#245943';ctx.font='12px sans-serif';ctx.textAlign='center';ctx.fillText('入口 / 出口',p.x,p.y);
+      }
+    }
+  }
+  StoreModel.PlanView=PlanView;
   return StoreModel;
 });

@@ -1,0 +1,1 @@
+.canvas{width:100%;height:600rpx}.controls{display:flex;justify-content:center;gap:10rpx}.controls button{margin:0;color:#087f78}.note{display:block;color:#667572;font-size:23rpx;margin:16rpx;line-height:1.6}
