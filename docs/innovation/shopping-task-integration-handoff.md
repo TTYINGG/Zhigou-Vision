@@ -1,12 +1,12 @@
 # 智购任务助手整合交接
 
-2026-10-10。用户已授权本账号在联调分支修改客户端。完整整合工作区：`D:/githubBase/Zhigou-Vision-integration`，分支：`codex/task-assistant-integration`。没有修改原目录或合并main，没有推送。
+2026-10-10。用户先授权本账号修复客户端，随后要求仅保留main。完整实现已快进合并到 **main**，当前项目目录为 `D:/githubBase/Zhigou-Vision`。此前独立联调工作区及codex分支仅为开发过程记录，不再作为启动或整合入口。
 
 ## 提交与整合方式
 
 本分支包含后端契约 `02e4d52`、实现 `d62a686`、后端交接 `d2e3e3a`，以及客户端提交 `f12f7d3` 的等价 cherry-pick `3f3aa63`。首次阻塞审计 `e0c9975` 保留为历史记录。最终修复提交见文末。
 
-同一仓库本机可直接使用此分支/worktree，无需再次cherry-pick客户端。如果另一账号从原客户端分支继续，先依次整合三项后端提交，再整合最终修复提交；**不要再次整合3f3aa63**，避免重复客户端改动。此分支尚未推送，其他电脑不能仅凭提交号fetch本地提交，需要后续明确推送或Git bundle传递。
+后续统一使用main，无需再cherry-pick上述提交。其他电脑保留自己的未提交文件后执行 `git fetch origin`、`git switch main` 和 `git pull --ff-only origin main`。原客户端分支的改动已包含于main，不要再次整合3f3aa63。
 
 ## 实际修复
 
@@ -19,10 +19,10 @@
 
 | 检查 | 实际结果 |
 |---|---|
-| 完整Python pytest | **461 passed, 1 warning in 95.58s**，唯一警告为原Starlette TestClient httpx弃用提示 |
+| 当前main完整Python pytest | **461 passed, 2 warnings in 97.65s**，警告来自Starlette TestClient httpx与anyio BlockingPortal弃用提示 |
 | 根目录Node客户端 | **31 passed**（增加版本与首次恢复2项回归） |
 | Vue单元测试 | **24 passed** |
-| 完整Playwright | **43 passed (1.1m)**（原38项加真实流程5项） |
+| 当前main完整Playwright | **43 passed (1.3m)**（原38项加真实流程5项） |
 | Vue生产构建 | 成功 |
 | 共享地图同步检查 | 副本一致 |
 | Diff检查 | `git -c core.whitespace=cr-at-eol diff --check` 通过；保留客户端原有CRLF格式 |
@@ -35,18 +35,18 @@
 
 ## 复跑与启动
 
-从此worktree根目录执行，使用后端已安装依赖的Python环境（独立环境安装方法见后端交接文档）：
+从当前项目根目录执行，使用已更新依赖的本机Python环境（其他电脑的环境安装方法见后端交接文档）：
 
 ```powershell
-$env:PYTHONPATH='D:/githubBase/Zhigou-Vision-integration/backend/src'
-& D:/githubBase/Zhigou-Vision-backend/.venv/Scripts/python.exe -m pytest -q --tb=short
+$env:PYTHONPATH='D:/githubBase/Zhigou-Vision/backend/src'
+& .venv/Scripts/python.exe -m pytest -q --tb=short
 node --test --test-concurrency=1 tests/*.cjs
 node scripts/sync_store_model.mjs --check
 cd frontend
 npm ci
 npm test
 npm run build
-$env:PYTHON_BIN='D:/githubBase/Zhigou-Vision-backend/.venv/Scripts/python.exe'
+$env:PYTHON_BIN='D:/githubBase/Zhigou-Vision/.venv/Scripts/python.exe'
 npx playwright test
 ```
 
@@ -63,4 +63,4 @@ Playwright自启动临时SQLite后端18000及Vite15173，结束会关闭服务�
 
 ## 最终修复提交
 
-本交接和修复在同一提交，执行 `git log -1 --oneline codex/task-assistant-integration` 可获得最终提交号。提交不包含真实数据库、令牌、测试截图或依赖目录；路线截图可本地重跑生成于 `work/shopping-task-real-route.png`。
+核心修复提交为 `b6dd56c`，整合到main后保留全部历史；同步状态记录在main后续文档提交。提交不包含真实数据库、令牌、测试截图或依赖目录；路线截图可本地重跑生成于 `work/shopping-task-real-route.png`。
