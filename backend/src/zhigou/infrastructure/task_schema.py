@@ -4,6 +4,9 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS shopping_task_schema(version INTEGER PRIMARY KEY);
 INSERT OR IGNORE INTO shopping_task_schema VALUES(1);
 CREATE TABLE IF NOT EXISTS task_feature_flags(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS task_configuration_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);
+INSERT OR IGNORE INTO task_configuration_revision VALUES(1,0);
+CREATE TABLE IF NOT EXISTS task_event_changes(id INTEGER PRIMARY KEY AUTOINCREMENT,event_id INTEGER NOT NULL REFERENCES task_check_events(id));
 CREATE TABLE IF NOT EXISTS cart_revision_state(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, revision INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS shopping_tasks(
  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), purpose TEXT NOT NULL,
@@ -43,6 +46,12 @@ CREATE TABLE IF NOT EXISTS task_device_receipts(epoch INTEGER NOT NULL, event_id
 def initialize_task_schema(database):
     with database._connect() as c:
         c.executescript(SCHEMA)
+        c.executescript("""CREATE TRIGGER IF NOT EXISTS task_event_insert AFTER INSERT ON task_check_events
+            BEGIN INSERT INTO task_event_changes(event_id) VALUES(NEW.id); END;
+            CREATE TRIGGER IF NOT EXISTS task_event_update AFTER UPDATE OF status,decision_json ON task_check_events
+            WHEN NEW.status<>OLD.status OR NEW.decision_json IS NOT OLD.decision_json
+            BEGIN INSERT INTO task_event_changes(event_id) VALUES(NEW.id); END;""")
+        c.execute("INSERT INTO task_event_changes(event_id) SELECT id FROM task_check_events WHERE id NOT IN (SELECT event_id FROM task_event_changes)")
         c.execute("INSERT OR IGNORE INTO cart_revision_state(user_id) SELECT id FROM users")
         for operation, record in (("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")):
             c.executescript(f"""CREATE TRIGGER IF NOT EXISTS task_cart_{operation.lower()} AFTER {operation} ON cart_items

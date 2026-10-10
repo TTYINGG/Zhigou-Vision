@@ -2,7 +2,7 @@
 import json
 import re
 
-API_VERSION = "1.0.1"
+API_VERSION = "1.0.2"
 DEVICE_LABELS = frozenset({"apple", "banana", "orange", "bottle", "cup", "sandwich", "pizza", "donut", "cake", "wine glass", "bowl",
     "broccoli", "carrot", "hot dog", "toothbrush", "book", "cell phone", "laptop", "mouse", "keyboard", "remote", "backpack",
     "handbag", "umbrella", "suitcase", "fork", "knife", "spoon", "scissors", "clock", "sports ball", "teddy bear"})

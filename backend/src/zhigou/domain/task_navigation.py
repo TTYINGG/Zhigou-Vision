@@ -22,6 +22,10 @@ class NavigationModel:
                 self.obstacles[obj["floor_id"]].append(obj)
         self.cache = {}
 
+    def expired(self):
+        available = getattr(self, "budget_available", None)
+        return available is not None and not available()
+
     @staticmethod
     def _local(point, obj):
         dx = point["x"]-obj["x"]-obj["width"]/2
@@ -68,6 +72,8 @@ class NavigationModel:
         return p["floor_id"], round(p["x"], 7), round(p["z"], 7)
 
     def _same_floor(self, start, goal):
+        if self.expired():
+            return None
         key = (self._key(start), self._key(goal))
         if key in self.cache:
             return self.cache[key]
@@ -95,6 +101,8 @@ class NavigationModel:
             parents[node] = None
             heapq.heappush(queue, (cost+distance(point(node), goal), cost, node))
         while queue:
+            if self.expired():
+                return None
             _, cost, node = heapq.heappop(queue)
             if cost != costs[node]:
                 continue
@@ -121,6 +129,8 @@ class NavigationModel:
         return None
 
     def path(self, start, goal):
+        if self.expired():
+            return None
         # Endpoint graph: reachable same-floor segments and only explicitly configured transitions.
         nodes = [start, goal]
         transitions = {}
@@ -132,6 +142,8 @@ class NavigationModel:
             return self._same_floor(start, goal) if start["floor_id"] == goal["floor_id"] else None
         costs, parents, queue = {0: 0.}, {}, [(0., 0)]
         while queue:
+            if self.expired():
+                return None
             cost, index = heapq.heappop(queue)
             if cost != costs[index]:
                 continue
@@ -172,6 +184,9 @@ class NavigationModel:
             return result
         reachable = []
         for pickup in pickups:
+            if self.expired():
+                result["warnings"].append("导航计算达到资源时间上限，未完成路线验证")
+                return result
             if self.path(start, pickup) is None:
                 result["unreachable"].append({"product_id": pickup["product_id"], "reason": "no_passable_path_or_connection"})
             else:
@@ -181,10 +196,15 @@ class NavigationModel:
         if len(reachable) <= 8 and reachable:
             paths = {(i, j): self.path(a, b) for i, a in enumerate([start]+reachable)
                      for j, b in enumerate([start]+reachable) if i != j}
+            if self.expired():
+                result["warnings"].append("导航计算达到资源时间上限，未完成路线验证")
+                return result
             dp = {}
             for i in range(len(reachable)):
                 dp[1 << i, i] = paths[0, i+1][1], [i]
             for count in range(1, len(reachable)):
+                if self.expired():
+                    return result
                 for (mask, last), (cost, visited) in list(dp.items()):
                     if mask.bit_count() != count:
                         continue
@@ -203,13 +223,26 @@ class NavigationModel:
             result["warnings"].append("超过8个取货点，取货顺序使用最近邻启发式，不保证全局最优")
             remaining, current = list(reachable), start
             while remaining:
-                best = min(remaining, key=lambda p: self.path(current, p)[1])
+                if self.expired():
+                    return result
+                choices = []
+                for index, pickup in enumerate(remaining):
+                    segment = self.path(current, pickup)
+                    if segment is None:
+                        result["warnings"].append("导航计算达到资源时间上限，未完成路线验证")
+                        return result
+                    choices.append((segment[1], index, pickup))
+                best = min(choices, key=lambda value: (value[0], value[1]))[2]
                 order.append(best)
                 remaining.remove(best)
                 current = best
         current, result["points"] = start, [dict(start)]
         for pickup in order:
-            segment, length = self.path(current, pickup)
+            path = self.path(current, pickup)
+            if path is None:
+                result["warnings"].append("导航计算未完成，请重试")
+                return result
+            segment, length = path
             result["points"].extend(segment[1:])
             result["distance_m"] += length
             result["pickup_points"].append(pickup)

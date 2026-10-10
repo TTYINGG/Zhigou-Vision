@@ -11,6 +11,24 @@ class TaskConfigurationService:
         self.db = database
 
     @staticmethod
+    def begin_configuration(c, data):
+        if data is None:
+            c.execute("BEGIN")  # Return configuration contents and their revision from one snapshot.
+        if data is not None:
+            c.execute("BEGIN IMMEDIATE")
+            expected = integer(data.get("expected_configuration_revision"), "expected_configuration_revision", 0, 2**53-1)
+            actual = c.execute("SELECT revision FROM task_configuration_revision WHERE id=1").fetchone()[0]
+            if expected != actual:
+                raise TaskError("配置已由其他会话更新，请重新读取并合并草稿", "STALE_CONFIGURATION", 409)
+
+    @staticmethod
+    def configuration_result(c, data, result):
+        if data is not None:
+            c.execute("UPDATE task_configuration_revision SET revision=revision+1 WHERE id=1")
+        result["configuration_revision"] = c.execute("SELECT revision FROM task_configuration_revision WHERE id=1").fetchone()[0]
+        return result
+
+    @staticmethod
     def product(c, pid):
         row = c.execute("SELECT p.*,a.shelf_id FROM products p LEFT JOIN product_shelf_assignments a ON a.product_id=p.id WHERE p.id=?", (pid,)).fetchone()
         if row is None:
@@ -25,6 +43,7 @@ class TaskConfigurationService:
 
     def profile(self, pid, data=None):
         with self.db._connect() as c:
+            self.begin_configuration(c, data)
             self.product(c, pid)
             if data is not None:
                 p = data.get("profile")
@@ -37,10 +56,11 @@ class TaskConfigurationService:
                     raise TaskError("已知包装量必须有单位", "UNKNOWN_UNIT")
                 c.execute("INSERT INTO product_purchase_profiles VALUES(?,?) ON CONFLICT(product_id) DO UPDATE SET payload=excluded.payload", (pid, canonical(profile)))
             row = c.execute("SELECT payload FROM product_purchase_profiles WHERE product_id=?", (pid,)).fetchone()
-            return {"profile": json.loads(row[0]) if row else None}
+            return self.configuration_result(c, data, {"profile": json.loads(row[0]) if row else None})
 
     def bindings(self, pid, data=None):
         with self.db._connect() as c:
+            self.begin_configuration(c, data)
             self.product(c, pid)
             if data is not None:
                 bindings = data.get("bindings")
@@ -55,11 +75,12 @@ class TaskConfigurationService:
                     raise TaskError("类别重复")
                 c.execute("DELETE FROM product_recognition_bindings WHERE product_id=?", (pid,))
                 c.executemany("INSERT INTO product_recognition_bindings VALUES(?,?,?)", normalized)
-            return {"bindings": [{"class_label": r["class_label"], "active": bool(r["active"])} for r in c.execute("SELECT * FROM product_recognition_bindings WHERE product_id=? ORDER BY class_label", (pid,))]}
+            return self.configuration_result(c, data, {"bindings": [{"class_label": r["class_label"], "active": bool(r["active"])} for r in c.execute("SELECT * FROM product_recognition_bindings WHERE product_id=? ORDER BY class_label", (pid,))]})
 
     def rules(self, kind, data=None):
         table = "requirement_supply_rules" if kind == "supply" else "product_substitution_rules"
         with self.db._connect() as c:
+            self.begin_configuration(c, data)
             if data is not None:
                 values = data.get("rules")
                 if not isinstance(values, list) or len(values) > 1000:
@@ -94,7 +115,7 @@ class TaskConfigurationService:
                         c.execute("INSERT INTO requirement_supply_rules(product_id,requirement_key,unit_code,payload) VALUES(?,?,?,?)", (item["product_id"], item["requirement_key"], item["unit_code"], canonical(item)))
                     else:
                         c.execute("INSERT INTO product_substitution_rules(source_product_id,target_product_id,payload) VALUES(?,?,?)", (item["source_product_id"], item["target_product_id"], canonical(item)))
-            return {"rules": [{**json.loads(r["payload"]), "id": r["id"]} for r in c.execute(f"SELECT id,payload FROM {table} ORDER BY id")]}
+            return self.configuration_result(c, data, {"rules": [{**json.loads(r["payload"]), "id": r["id"]} for r in c.execute(f"SELECT id,payload FROM {table} ORDER BY id")]})
 
     @staticmethod
     def number(value, name, minimum, maximum):
@@ -109,6 +130,7 @@ class TaskConfigurationService:
 
     def navigation(self, data=None):
         with self.db._connect() as c:
+            self.begin_configuration(c, data)
             if data is not None:
                 nav = data.get("navigation")
                 if not isinstance(nav, dict):
@@ -166,7 +188,7 @@ class TaskConfigurationService:
                     config["connections"].append({"id": identity, "from": a, "to": b, "distance_m": self.number(connection.get("distance_m"), "distance_m", 0, 1000)})
                 c.execute("INSERT INTO store_navigation_state VALUES(1,1,?) ON CONFLICT(id) DO UPDATE SET revision=revision+1,payload=excluded.payload", (canonical(config),))
             row = c.execute("SELECT * FROM store_navigation_state WHERE id=1").fetchone()
-            return {"navigation": json.loads(row["payload"]) if row else None, "navigation_revision": row["revision"] if row else 0}
+            return self.configuration_result(c, data, {"navigation": json.loads(row["payload"]) if row else None, "navigation_revision": row["revision"] if row else 0})
 
     def task_route(self, tasks, uid, tid, data):
         start = self.point(data.get("start"))

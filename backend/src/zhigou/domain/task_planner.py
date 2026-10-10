@@ -1,5 +1,6 @@
 """Verified integer supply model. CP-SAT is the mature OR-Tools solver, not our invention."""
 from ortools.sat.python import cp_model
+from time import monotonic
 
 
 def compatible(requirement, rule):
@@ -33,7 +34,12 @@ def _run(model, objectives, max_seconds=3):
     solver.parameters.num_search_workers = 1
     solver.parameters.random_seed = 0
     status = cp_model.UNKNOWN
+    deadline = monotonic() + max_seconds
     for objective, maximize in objectives:
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return solver, "FEASIBLE" if status == cp_model.OPTIMAL else "UNKNOWN"
+        solver.parameters.max_time_in_seconds = remaining
         if maximize:
             model.maximize(objective)
         else:
@@ -51,7 +57,7 @@ def _allocations(solver, variables):
             for r, rule, z in variables if solver.value(z)]
 
 
-def solve(requirements, products, rules, budget=None, excluded=(), fixed=None, objective="save_money", previous=None, counterfactual=True):
+def solve(requirements, products, rules, budget=None, excluded=(), fixed=None, objective="save_money", previous=None, counterfactual=True, max_seconds=3):
     fixed = fixed or {}
     model = cp_model.CpModel()
     bounds = {p["id"]: min(p["stock_quantity"], 10000) if p["active"] and p["id"] not in excluded else 0 for p in products}
@@ -90,7 +96,7 @@ def solve(requirements, products, rules, budget=None, excluded=(), fixed=None, o
     if optional_coverage:
         objectives.append((sum(optional_coverage), True))
     objectives.append((sum(x.values()), False))
-    solver, status = _run(model, objectives)
+    solver, status = _run(model, objectives, max_seconds=max_seconds)
     result = {"solver_status": status, "objective": objective, "items": [], "allocations": [], "total_cents": None,
               "explanations": [], "diagnostics": [], "budget_counterfactual": None,
               "changes": [], "fixed_quantities": [{"product_id": pid, "quantity": qty} for pid, qty in sorted(fixed.items())],
@@ -137,7 +143,7 @@ def solve(requirements, products, rules, budget=None, excluded=(), fixed=None, o
     return result
 
 
-def allocate(requirements, products, rules, quantities):
+def allocate(requirements, products, rules, quantities, max_seconds=3):
     """Allocate actual cart units once; maximize mandatory coverage then optional coverage."""
     model = cp_model.CpModel()
     x, variables = _variables(model, requirements, products, rules, quantities)
@@ -150,7 +156,7 @@ def allocate(requirements, products, rules, quantities):
         model.add_min_equality(value, [supply, r["required_quantity"]])
         coverage[r["key"]] = value
     solver, status = _run(model, [(sum(coverage[r["key"]] for r in requirements if r.get("mandatory", True)), True),
-                                 (sum(coverage.values()), True), (sum(z for _, _, z in variables), False)])
+                                 (sum(coverage.values()), True), (sum(z for _, _, z in variables), False)], max_seconds=max_seconds)
     successful = status in {"OPTIMAL", "FEASIBLE"}
     allocations = _allocations(solver, variables) if successful else []
     needs = [{"key": r["key"], "required_quantity": r["required_quantity"], "covered_quantity": solver.value(coverage[r["key"]]) if successful else 0,

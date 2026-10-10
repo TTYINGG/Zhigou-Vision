@@ -1,4 +1,4 @@
-"""Contract 1.0.1 task and merchant APIs; existing request context/authentication reused."""
+"""Contract 1.0.2 task and merchant APIs; existing request context/authentication reused."""
 from fastapi import APIRouter
 from zhigou.api.http import g, jsonify, request, status_response
 from zhigou.domain.task_inputs import API_VERSION, TaskError, integer
@@ -41,6 +41,10 @@ def register_routes(app, *, current_user, tasks, database):
     @router.post("/api/shopping/tasks/preview")
     def preview():
         return call(lambda: tasks.preview(body()))
+
+    @router.get("/api/shopping/task-catalog")
+    def customer_catalog():
+        return call(lambda: tasks.customer_catalog(uid()))
 
     @router.post("/api/shopping/tasks")
     def create():
@@ -114,9 +118,21 @@ def register_routes(app, *, current_user, tasks, database):
     def start_round(tid: int):
         return call(lambda: tasks.start_round(uid(), tid, session(), body()))
 
+    @router.get("/api/shopping/tasks/{tid}/check-rounds")
+    def round_history(tid: int):
+        return call(lambda: tasks.round_history(uid(), tid, *page()))
+
     @router.get("/api/shopping/check-rounds/{rid}/events")
     def events(rid: int):
-        return call(lambda: tasks.events(uid(), rid, *page()))
+        def read():
+            update_cursor = request.args.get("update_cursor")
+            if update_cursor is not None:
+                try:
+                    update_cursor = integer(int(update_cursor), "update_cursor", 0, 2**53-1)
+                except ValueError:
+                    raise TaskError("update_cursor 必须为非负整数")
+            return tasks.events(uid(), rid, *page(), update_cursor=update_cursor)
+        return call(read)
 
     @router.post("/api/shopping/check-rounds/{rid}/close")
     def close_round(rid: int):

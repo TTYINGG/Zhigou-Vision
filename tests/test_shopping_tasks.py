@@ -22,6 +22,13 @@ def env(tmp_path):
         yield app, client, users
 
 
+def config_put(client, path, **kwargs):
+    if path != "/api/admin/store-layout":
+        revision = client.get(path, headers=kwargs.get("headers")).json()["configuration_revision"]
+        kwargs["json"] = {**kwargs["json"], "expected_configuration_revision": revision}
+    return client.put(path, **kwargs)
+
+
 def headers(users, role="user"):
     return {"X-User-Token": users[role]["token"]}
 
@@ -32,7 +39,7 @@ def setup_task(env, quantity=2):
     rules = {"rules": [{"product_id": p["id"], "requirement_key": "fruit", "title": "水果",
                         "unit_code": "piece", "units_supplied": 1, "verified": True,
                         "verification_source": "人工实查"}]}
-    r = client.put("/api/admin/shopping/supply-rules", json=rules, headers=headers(users, "merchant"))
+    r = config_put(client, "/api/admin/shopping/supply-rules", json=rules, headers=headers(users, "merchant"))
     assert r.status_code == 200, r.text
     data = {"purpose": "采购水果", "requirements": [{"key": "fruit", "title": "水果",
             "required_quantity": quantity, "unit_code": "piece"}], "idempotency_key": "create-1"}
@@ -63,7 +70,7 @@ def test_manual_task_order_payment_snapshot(env):
     assert post(env, f"tasks/{tid}/checkout", checkout).json()["order"]["order_number"] == order["order_number"]
     app, client, users = env
     assert client.post(f"/api/orders/{order['order_number']}/pay", json={"payment_method": "wechat_demo"}, headers=headers(users)).status_code == 200
-    client.put("/api/admin/shopping/supply-rules", json={"rules": []}, headers=headers(users, "merchant"))
+    config_put(client, "/api/admin/shopping/supply-rules", json={"rules": []}, headers=headers(users, "merchant"))
     result = client.get(f"/api/shopping/tasks/{tid}/result", headers=headers(users)).json()
     assert result["task"]["status"] == "completed"
     assert result["task"]["requirements"][0]["paid_allocated_quantity"] == 2
@@ -384,13 +391,13 @@ def test_merchant_multiple_sku_relations_profile_rules_and_auth(env):
     pid = new.json()["product"]["id"]
     binding = {"bindings": [{"class_label": p["recognition_label"], "active": True}]}
     assert c.put(f"/api/admin/products/{pid}/recognition-bindings", headers=headers(users), json=binding).status_code == 403
-    assert c.put(f"/api/admin/products/{pid}/recognition-bindings", headers=headers(users, "merchant"), json=binding).status_code == 200
-    assert c.put(f"/api/admin/products/{pid}/recognition-bindings", headers=headers(users, "merchant"), json={"bindings": [{"class_label": "unknown-brand"}]}).status_code == 400
+    assert config_put(c, f"/api/admin/products/{pid}/recognition-bindings", headers=headers(users, "merchant"), json=binding).status_code == 200
+    assert config_put(c, f"/api/admin/products/{pid}/recognition-bindings", headers=headers(users, "merchant"), json={"bindings": [{"class_label": "unknown-brand"}]}).status_code == 400
     profile = {"profile": {"package_quantity": 2, "unit_code": "piece", "verified": True, "verification_source": "包装核对"}}
-    assert c.put(f"/api/admin/products/{pid}/purchase-profile", headers=headers(users, "merchant"), json=profile).status_code == 200
+    assert config_put(c, f"/api/admin/products/{pid}/purchase-profile", headers=headers(users, "merchant"), json=profile).status_code == 200
     assert c.get(f"/api/admin/products/{pid}/purchase-profile", headers=headers(users, "merchant")).json()["profile"]["brand"] is None
     substitutions = {"rules": [{"source_product_id": p["id"], "target_product_id": pid, "requirement_key": "fruit", "unit_code": "piece", "units_supplied": 2, "verified": True, "verification_source": "核实"}]}
-    assert c.put("/api/admin/shopping/substitution-rules", headers=headers(users, "merchant"), json=substitutions).status_code == 200
+    assert config_put(c, "/api/admin/shopping/substitution-rules", headers=headers(users, "merchant"), json=substitutions).status_code == 200
     runtime, round_ = start_device_round(env, task)
     runtime.process_scan_event({"label": p["recognition_label"], "event_id": "multi"})
     candidates = poll(env, round_["id"])["events"][0]["candidates"]
@@ -407,7 +414,7 @@ def test_verified_substitution_supplies_only_explicitly_authorized_target(env):
     target = app.extensions["database"].list_products()[1]
     rule = {"rules": [{"source_product_id": source["id"], "target_product_id": target["id"], "requirement_key": "fruit",
         "unit_code": "piece", "units_supplied": 2, "verified": True, "verification_source": "替代量核实"}]}
-    c.put("/api/admin/shopping/substitution-rules", headers=headers(users, "merchant"), json=rule)
+    config_put(c, "/api/admin/shopping/substitution-rules", headers=headers(users, "merchant"), json=rule)
     data = {"expected_task_revision": 1, "requirements": [{"key": "fruit", "title": "水果", "required_quantity": 2,
             "unit_code": "piece", "accepted_product_ids": [target["id"]]}]}
     task = c.patch(f"/api/shopping/tasks/{task['id']}", json=data, headers=headers(users)).json()["task"]
@@ -421,7 +428,7 @@ def test_verified_substitution_supplies_only_explicitly_authorized_target(env):
 def test_removed_category_bindings_are_not_reseeded_on_restart(env):
     task, p = setup_task(env)
     app, c, users = env
-    c.put(f"/api/admin/products/{p['id']}/recognition-bindings", json={"bindings": []}, headers=headers(users, "merchant"))
+    config_put(c, f"/api/admin/products/{p['id']}/recognition-bindings", json={"bindings": []}, headers=headers(users, "merchant"))
     again = create_app(app.extensions["database"].path)
     with TestClient(again) as client:
         assert client.get(f"/api/admin/products/{p['id']}/recognition-bindings", headers=headers(users, "merchant")).json()["bindings"] == []
@@ -462,25 +469,25 @@ def test_navigation_configuration_is_usable_and_invalidated_by_real_layout_chang
     nav = {"layout_revision": layout["revision"], "verified": True, "verification_source": "演示人工核查",
         "clearance_m": .2, "grid_size_m": .25, "pickup_points": [{"product_id": p["id"], "shelf_id": "fruit-a01", "floor_id": "floor-1", "x": 3, "z": 2.4}],
         "fixture_rules": [], "connections": []}
-    r = c.put("/api/admin/store-navigation", json={"navigation": nav}, headers=headers(users, "merchant"))
+    r = config_put(c, "/api/admin/store-navigation", json={"navigation": nav}, headers=headers(users, "merchant"))
     assert r.status_code == 200, r.text
     req = {"expected_layout_revision": layout["revision"], "start": {"floor_id": "floor-1", "x": 10, "z": 15.6}, "product_ids": [p["id"]]}
     route = post(env, f"tasks/{task['id']}/route", req).json()["route"]
     assert route["status"] == "available" and route["distance_m"] > 0
     assert route["pickup_points"][0]["shelf_id"] == "fruit-a01" and route["start_source"] == "user"
     bad = {**nav, "pickup_points": [{**nav["pickup_points"][0], "x": 3, "z": 3.5}]}
-    assert c.put("/api/admin/store-navigation", json={"navigation": bad}, headers=headers(users, "merchant")).status_code == 400
+    assert config_put(c, "/api/admin/store-navigation", json={"navigation": bad}, headers=headers(users, "merchant")).status_code == 400
     # Changing geometry creates a real new layout revision, invalidating the old config.
     scene = layout["layout"]
     scene["walls"] = [{"id": "sealed", "name": "封闭墙", "floor_id": "floor-1", "x": 0, "z": 5, "width": 20, "depth": 1, "height": 2, "rotation": 0, "color": "#333333"}]
-    r = c.put("/api/admin/store-layout", json={"layout": scene, "revision": layout["revision"]}, headers=headers(users, "merchant"))
+    r = config_put(c, "/api/admin/store-layout", json={"layout": scene, "revision": layout["revision"]}, headers=headers(users, "merchant"))
     assert r.status_code == 200, r.text
     revision = r.json()["revision"]
     assert post(env, f"tasks/{task['id']}/route", req).json()["error_code"] == "STALE_LAYOUT"
     req["expected_layout_revision"] = revision
     assert post(env, f"tasks/{task['id']}/route", req).json()["route"]["status"] == "unavailable"
     nav["layout_revision"] = revision
-    assert c.put("/api/admin/store-navigation", json={"navigation": nav}, headers=headers(users, "merchant")).status_code == 200
+    assert config_put(c, "/api/admin/store-navigation", json={"navigation": nav}, headers=headers(users, "merchant")).status_code == 200
     route = post(env, f"tasks/{task['id']}/route", req).json()["route"]
     assert route["status"] == "unavailable" and route["unreachable"]
 
@@ -491,14 +498,14 @@ def test_stale_rules_block_checkout_and_legacy_checkout_cannot_bypass(env):
     payload = checkout_payload(env, task)
     _, c, users = env
     assert c.post("/api/checkout", json={}, headers=headers(users)).json()["error_code"] == "RECONCILE_REQUIRED"
-    c.put("/api/admin/shopping/supply-rules", json={"rules": []}, headers=headers(users, "merchant"))
+    config_put(c, "/api/admin/shopping/supply-rules", json={"rules": []}, headers=headers(users, "merchant"))
     assert post(env, f"tasks/{task['id']}/checkout", payload).json()["error_code"] == "RECONCILE_REQUIRED"
 
 
 def test_parser_with_ambiguous_units_returns_editable_draft_instead_of_invalid_task(env):
     task, p = setup_task(env)
     _, c, users = env
-    c.put("/api/admin/shopping/supply-rules", json={"rules": [
+    config_put(c, "/api/admin/shopping/supply-rules", json={"rules": [
         {"product_id": p["id"], "requirement_key": "fruit", "title": "水果", "unit_code": code, "units_supplied": 1, "verified": True, "verification_source": "核实"}
         for code in ("piece", "pack")]}, headers=headers(users, "merchant"))
     result = post(env, "tasks/preview", {"purpose": "买3个水果"})
