@@ -1,6 +1,6 @@
 # 智购任务助手后端契约
 
-版本 **1.0.2**，2026-10-10。接口冻结；当前后端实施状态 implemented；任务/规划/导航及新增契约测试70项通过，完整双端整合验收另见验收文档。最初冻结提交 02e4d52 为 1.0.0；1.0.1 补充字段/示例和替代证据。1.0.2 增加顾客目录、历史增量、快照和步行选品，且配置 PUT 必填 revision，旧维护写调用必须升级；既有 URL 不变。所有新接口均需现有 X-User-Token（或既有 bearer token）；商家接口需 merchant/admin。所有任务/轮次/事件按当前用户隔离，错误归属返回 404。成功沿用 JSON 对象、没有额外 code/data 包装。字段没有明确可空标记即不可空。时间为 UTC ISO 字符串。id/product_id/revision/quantity 均为 JSON 整数，金额为整数人民币分，购买量为整数销售单位，需求量为经核实 unit_code 的整数单位。禁止把未知换算当 1。
+版本 **1.0.2**，2026-10-10。接口冻结；当前后端实施状态 implemented；后端任务专项73项通过，最新全量双端回归与现场边界见shopping-task-completion-handoff.md。最初冻结提交 02e4d52 为 1.0.0；1.0.1 补充字段/示例和替代证据。1.0.2 增加顾客目录、历史增量、快照和步行选品，且配置 PUT 必填 revision，旧维护写调用必须升级；既有 URL 不变。所有新接口均需现有 X-User-Token（或既有 bearer token）；商家接口需 merchant/admin。所有任务/轮次/事件按当前用户隔离，错误归属返回 404。成功沿用 JSON 对象、没有额外 code/data 包装。字段没有明确可空标记即不可空。时间为 UTC ISO 字符串。id/product_id/revision/quantity 均为 JSON 整数，金额为整数人民币分，购买量为整数销售单位，需求量为经核实 unit_code 的整数单位。禁止把未知换算当 1。
 
 ## 公共类型与错误
 
@@ -8,7 +8,7 @@
 ```json
 {"error":"购物车已变化，请重新核对","error_code":"STALE_CART","api_version":"1.0.2"}
 ```
-错误：400 INVALID_REQUEST/UNKNOWN_UNIT；404 TASK_NOT_FOUND/ROUND_NOT_FOUND/EVENT_NOT_FOUND/PRODUCT_NOT_FOUND；409 ACTIVE_TASK_EXISTS/STALE_TASK/STALE_CART/STALE_LAYOUT/STALE_PLAN/INVALID_STATE/DEVICE_BUSY/DEVICE_UNAVAILABLE/ROUND_CLOSED/EVENT_DECIDED/IDEMPOTENCY_CONFLICT/RECONCILE_REQUIRED/PENDING_EVENTS/PARTIAL_ACK_REQUIRED/BUDGET_EXCEEDED/STOCK_CONFLICT；503 SOLVER_UNAVAILABLE。沿用认证 401、角色 403。
+错误：400 INVALID_REQUEST/UNKNOWN_UNIT；404 TASK_NOT_FOUND/ROUND_NOT_FOUND/EVENT_NOT_FOUND/PRODUCT_NOT_FOUND；409 ACTIVE_TASK_EXISTS/STALE_TASK/STALE_CART/STALE_LAYOUT/STALE_PLAN/STALE_CONFIGURATION/INVALID_STATE/DEVICE_BUSY/DEVICE_UNAVAILABLE/ROUND_CLOSED/EVENT_DECIDED/IDEMPOTENCY_CONFLICT/RECONCILE_REQUIRED/PENDING_EVENTS/PARTIAL_ACK_REQUIRED/BUDGET_EXCEEDED/STOCK_CONFLICT；503 SOLVER_UNAVAILABLE/NAVIGATION_UNAVAILABLE。沿用认证 401、角色 403。
 
 task_revision 从 1 开始；修改目标、接受方案、自报取货、核验决策、人工改量、生命周期变化各递增一次。cart_revision 从 0 开始，同一 SQL 事务对多购物行可递增多次，客户端只比较相等，不能假设 +1。所有原购物入口修改 cart_items 时同样递增，商品价格/有效性变化也使相应购物车失效。layout_revision 为原地图整数版本；navigation_revision 为独立配置整数版本。catalog_fingerprint 为商品/供给/替代资料 SHA256 字符串。核对还绑定此指纹。
 
@@ -137,6 +137,20 @@ GET `/api/shopping/task-catalog` 顾客认证，返回 `{api_version,catalog_fin
 GET `/api/shopping/tasks/{id}/check-rounds?cursor=0&limit=20` 返回 `{api_version,rounds:Round[],next_cursor:integer|null}`，按轮次 id 降序、所有权按任务用户检查，Round 稳定字段仍为 id/task_id/status/mode/started_at/closed_at/close_reason。
 
 GET events 可加 `update_cursor=0`，返回 `{api_version,round,events,next_cursor,next_update_cursor:integer}`；此时 events 按持久化变化序号分页，每个事件有 `event_revision:integer`，新增、确认、忽略、关闭过期均进入增量，客户端按服务器事件 id 替换已有条目；next_update_cursor 保存变化序号，下次仅携带该游标，limit仍1..100。一页可多次出现同一事件（最新状态），应按 event_revision 去重。next_cursor 保留事件 id 游标兼容；不传 update_cursor 时仍为旧新增流。恢复轮次先 update_cursor=0 分页重放，不把事件 id 当变化序号。
+
+`event_revision` 和 `next_update_cursor` **仅在明确请求 update_cursor 的增量响应中必填**。旧新增流不返回这两个字段；decision 的 `{api_version,event,task,cart}` 响应中 event 不含 event_revision。客户端确认/忽略应直接接受该事件当前状态，之后用增量流刷新变化版本，不能将成功的决策响应判为类型错误。关闭后恢复历史也应明确使用 update_cursor=0。
+
+资料、供给、替代、导航中的 `verification_source` 为 string|null：verified=true 时必须有非空、至多500字符来源；verified=false 时可 null，表示尚无核实依据。未核实条目可以保存/重读，但不会参与供给求解或有效导航；保存草稿不等于完成核实。候选 match_explanations 与目录 supplies 只引用已核实规则，因此其中来源始终为非空字符串。客户端不能因草稿来源为空将成功保存或读取误报失败。
+
+未核实供给的维护示例（请求使用刚读取的版本，响应版本仅为本例）：
+```json
+{"expected_configuration_revision":10,"rules":[{"product_id":12,"requirement_key":"fruit","title":"水果","unit_code":"piece","units_supplied":1,"verified":false,"verification_source":null}]}
+```
+```json
+{"api_version":"1.0.2","configuration_revision":11,"rules":[{"id":5,"product_id":12,"requirement_key":"fruit","title":"水果","unit_code":"piece","units_supplied":1,"verified":false,"verification_source":null}]}
+```
+
+以上为1.0.2语义澄清，未增加必需请求字段或改变后端响应；客户端需按响应入口校验增量字段，并允许未核实草稿的空来源。
 
 所有维护 GET/PUT 增加全局 `configuration_revision:integer`（初始0）；PUT **必须**带 `expected_configuration_revision:integer`，同一 SQLite BEGIN IMMEDIATE 事务比较并仅在整项成功时递增一次。缺字段400 INVALID_REQUEST，旧值409 STALE_CONFIGURATION；响应错误不改变任何配置/版本。旧无 revision 写调用须先 GET 再 PUT；旧 GET 与旧购物 CRUD 保持。
 

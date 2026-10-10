@@ -1,6 +1,6 @@
 # 智购任务助手竞赛演示
 
-日期：2026-10-10。旗舰闭环已整合到当前 main，真实临时后端联调证据见 `shopping-task-integration-handoff.md`；v1.0.2剩余交互扩展继续按 `shopping-task-completion-plan.md` 实施。客户端契约 Mock 仅用于交互测试，不能作为正式竞赛功能或真实识别证据；现场验收与效果实验见 `shopping-task-acceptance.md`。
+日期：2026-10-10。旗舰闭环及v1.0.2扩展位于当前main，最新实现/验证见 [剩余功能完成交接](shopping-task-completion-handoff.md)。客户端契约Mock仅用于交互测试，不能作为正式竞赛功能或真实识别证据；现场验收与效果实验见 `shopping-task-acceptance.md`。
 
 ## 演示前准备
 

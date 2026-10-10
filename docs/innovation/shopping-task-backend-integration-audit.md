@@ -1,6 +1,6 @@
 # 两账号后端整合与首次真实联调记录
 
-此文为首次审计快照。用户随后授权客户端修复，已解决版本拒绝与加载时序问题；最新验收结果见 `shopping-task-integration-handoff.md`。
+此文为首次审计快照。用户随后授权客户端修复，已解决版本拒绝与加载时序问题并完成1.0.2扩展；最新验收结果见 [剩余功能完成交接](shopping-task-completion-handoff.md)。下文分支与阻塞描述仅为历史记录。
 
 日期：2026-10-10。独立 worktree：`D:/githubBase/Zhigou-Vision-integration`，分支：`codex/task-assistant-integration`。原目录及 `main` 未变更。
 

@@ -1,4 +1,6 @@
-# Shopping task completion review
+# Shopping task completion review（阶段审查历史）
+
+本文件保留先前独立审查意见及实施者修复说明；末尾“最终后端资源边界修复”为实施者验证记录，不表示该审查者再次独立批准。最终独立审查见 `shopping-task-final-review.md`，全量验证与交接见 `shopping-task-completion-handoff.md`。
 
 Review date: 2026-10-10. Reviewer: completion_review.
 

@@ -1,5 +1,7 @@
 # 智购任务助手后端交接
 
+历史交付快照（契约1.0.1）。当前代码已整合到 `main` 并扩展至1.0.2；现用启动、配置条件写入、事件增量和最新验证见 [剩余功能完成交接](shopping-task-completion-handoff.md)。下文独立分支、cherry-pick和待双端联调描述仅记录当时状态。
+
 契约 **1.0.1 / implemented**，以 `shopping-task-api-contract.md` 为字段依据。工作区 `D:/githubBase/Zhigou-Vision-backend`，分支 `codex/task-assistant-backend`，基线 `09f001a8fb2a9b816d91158e9b4eab46e4042d3e`。
 
 独立冻结契约提交：`02e4d52`（1.0.0）。实现提交及最终回归证据见文末交付记录。另一账号在自己的 checkout 按契约→实现→交接文档顺序 cherry-pick；若已整合契约，只接后两项。没有自动合并主分支，没有更改 device/frontend/wxapp/shared/store-model，也没有修改真实业务数据库。

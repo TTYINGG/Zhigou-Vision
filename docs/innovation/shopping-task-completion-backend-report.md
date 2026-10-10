@@ -1,5 +1,7 @@
 # v1.0.2 后端实施报告
 
+原报告曾位于work；现归档于docs，便于跨电脑交接。后端功能提交d4dc663，资源边界修复提交6fb8469；最新全量整合见 `shopping-task-completion-handoff.md`。
+
 2026-10-10；沿用 main、原单进程 FastAPI/SQLite。未读取凭据或改动真实业务数据库；所有 API 测试使用 tmp_path 数据库。未改设备、协议、模型或 shared/store-model。
 
 ## 已实现
