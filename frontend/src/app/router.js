@@ -30,6 +30,7 @@ const router = createRouter({
   history: createWebHistory(),
   scrollBehavior: () => ({ top: 0 }),
   routes: [
+    { path: "/shop/task-demo", redirect: "/shop/task" },
     { path: "/guide", redirect: "/shop/guide" },
     { path: "/map", redirect: "/shop/map" },
     { path: "/map/edit", redirect: "/manage/map" },

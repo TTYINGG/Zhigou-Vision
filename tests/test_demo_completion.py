@@ -1,6 +1,6 @@
 from zhigou.infrastructure.database import Database
 from zhigou.domain.demo_data import enrich_demo_catalog
-from zhigou.domain.knowledge_base import initialize_knowledge, list_documents, delete_document, retrieve
+from zhigou.domain.knowledge_base import initialize_knowledge, list_documents, delete_document, retrieve, SEEDS, EXTRA_SEEDS, FOOD_SEEDS
 from zhigou.domain.store_map import initialize_layout_store, get_saved_layout, locate_product, save_layout
 from zhigou.domain.shopping_guide import build_shopping_plan
 
@@ -42,12 +42,13 @@ def test_actual_store_does_not_get_demo_positions(tmp_path):
 def test_knowledge_upgrade_retains_deleted_and_custom_documents(tmp_path):
     db = database(tmp_path)
     initialize_knowledge(db)
-    assert len(list_documents(db)) == 20
+    initial_count = len(SEEDS) + len(EXTRA_SEEDS) + len(FOOD_SEEDS)
+    assert len(list_documents(db)) == initial_count
     hit = retrieve('出差旅行', list_documents(db))[0]
     assert hit['title'] == '出差旅行行李清单'
     delete_document(db, hit['document_id'])
     initialize_knowledge(db)
-    assert len(list_documents(db)) == 19
+    assert len(list_documents(db)) == initial_count - 1
 
 
 def test_new_scenarios_do_not_pull_weakly_related_products(tmp_path):

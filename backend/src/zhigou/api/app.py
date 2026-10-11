@@ -34,6 +34,7 @@ from zhigou.application.runtime import (
 from zhigou.infrastructure.camera_frames import CameraFrameStore
 from zhigou.infrastructure.database import DEFAULT_USER_ID, Database
 from zhigou.domain.knowledge_base import initialize_knowledge
+from zhigou.domain.food_catalog import initialize_demo_foods
 from zhigou.domain.store_map import initialize_layout_store
 from zhigou.infrastructure.wifi_video import WiFiVideoReceiver
 
@@ -53,6 +54,7 @@ def create_app(
     database.initialize()
     try:
         initialize_layout_store(database)
+        initialize_demo_foods(database)
     except (OSError, ValueError) as exc:
         logging.getLogger("smartcart.api").warning("Store navigation unavailable; shopping remains enabled: %s", exc)
     initialize_knowledge(database)

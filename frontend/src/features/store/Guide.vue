@@ -72,7 +72,7 @@ async function add(item) {
         <button
           v-for="sample in merchant
             ? ['今日经营概况', '哪些商品需要补货']
-            : ['准备早餐', '周末野餐', '宿舍清洁']"
+            : ['番茄炒蛋买什么', '火锅食材', '宿舍没有锅吃什么', '准备早餐', '周末野餐', '宿舍清洁']"
           :key="sample"
           type="button"
           @click="query = sample"

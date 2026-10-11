@@ -169,7 +169,7 @@ test('REAL BACKEND v1.0.2: old configuration save is refused and draft survives'
   expect((await (await request.get(`/api/admin/products/${fixture.product.id}/purchase-profile`,{headers})).json()).profile.brand).toBe('另一端已保存');
 });
 
-test('REAL BACKEND v1.0.2: packaging surplus and cart differences are readable; demo exports actual inputs',async({page,request})=>{
+test('REAL BACKEND v1.0.2: packaging surplus and cart differences are readable; old demo URL opens normal task',async({page,request})=>{
   const fixture=await prepare(request);
   const configured=await configPut(request,'/api/admin/shopping/supply-rules',fixture.merchant.token,{rules:[{
     product_id:fixture.product.id,requirement_key:fixture.key,title:'联调水果',unit_code:'piece',units_supplied:2,verified:true,verification_source:'临时两件装测试资料，非实物核实'
@@ -178,14 +178,10 @@ test('REAL BACKEND v1.0.2: packaging surplus and cart differences are readable; 
   await expect(page.getByText('实际分配供给过量 1 piece',{exact:false})).toBeVisible();
   await expect(page.getByText(`实际购物车相对已接受方案金额变化：+${core.money(fixture.product.price_cents)}`,{exact:false})).toBeVisible();
   await expect(page.getByText('已接受方案 → 实际购物车 2 → 3',{exact:false})).toBeVisible();
-  await page.goto('/shop/task-demo');await page.getByRole('button',{name:'开始观察记录',exact:true}).click();
+  await page.goto('/shop/task-demo');await expect(page).toHaveURL('/shop/task');
+  await expect(page.locator('nav').getByRole('link',{name:'任务竞赛演示',exact:true})).toHaveCount(0);
   await page.getByRole('tab',{name:'差异与结算',exact:true}).click();await expect(page.getByText('实际分配供给过量 1 piece',{exact:false})).toBeVisible();
-  await page.getByText('展开技术细节（仅演示端）',{exact:true}).click();await expect(page.locator('pre')).toContainText('"input_snapshot"');await expect(page.locator('pre')).toContainText('"navigation_revision"');
-  const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'导出原始观察记录'}).click();
-  const stream=await (await downloaded).createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);
-  const exported=JSON.parse(Buffer.concat(chunks).toString('utf8')),evidence=exported.records.at(-1).evidence;
-  expect(evidence.api_version).toBe('1.0.2');expect(evidence.input_snapshot.requirements[0].key).toBe(fixture.key);expect(evidence.reconciliation.requirements[0].surplus_quantity).toBe(1);
-  expect(JSON.stringify(exported)).not.toMatch(/"[^"\s]*(?:token|session|password|authorization)[^"\s]*"\s*:/i);
+
 });
 
 test('REAL BACKEND: Web cookie and token controller share tasks; stale reconciliation fails; complete payment closes task',async({page,request})=>{

@@ -1,5 +1,6 @@
 """Repeatable sample catalog enrichment; preserve merchant-authored locations."""
 from zhigou.domain.store_map import get_saved_layout, locate_product
+from zhigou.domain.food_catalog import initialize_demo_foods
 
 GROUPS = (
     ('水果', '1个', '水果、早餐、野餐', 'fruit-a01', ('apple', 'banana', 'orange')),
@@ -16,6 +17,7 @@ def enrich_demo_catalog(database):
     layout, _ = get_saved_layout(database)
     if not layout['is_demo']:
         return {'updated': 0, 'remaining': []}
+    initialize_demo_foods(database)
     shelves = {s['id']: s for s in layout['shelves']}
     rules = {label: (category, unit, tags, shelf_id, index)
              for category, unit, tags, shelf_id, labels in GROUPS

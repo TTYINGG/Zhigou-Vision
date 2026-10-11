@@ -10,14 +10,13 @@ import { productImage, fallbackImage } from '@/shared/assets';
 import PlanMap from '@/shared/components/PlanMap.vue';
 import StoreModel from '@/shared/components/StoreModel.vue';
 const route=useRoute(),router=useRouter(),ask=useConfirm(),work=createPageWork(getSessionContext);
-const emit=defineEmits(['state']);
 const s=reactive({}),tab=ref('task'),editing=ref(false),draft=reactive({purpose:'',people:'',budget:'',requirements:[],excluded_product_ids:[]});
 const picked=reactive({}),quantities=reactive({}),choices=reactive({}),eventQuantity=reactive({});
 const manual=reactive({productId:'',quantity:1,reason:'用户手动确认或修正数量'}),start=reactive({floor_id:'',x:'',z:''});
 const floorId=ref(''),selectedShelf=ref(''),selectedLevel=ref(null),frame=ref(''),localError=ref('');
 let frameTimer;
 const ctrl=taskCore.createController({client:taskClient,request:taskRequest,context:getSessionContext,identity:()=>session.user?.id,
-  newId:uuid,storage:taskStorage,changed:value=>{Object.assign(s,value);emit('state',value);}});
+  newId:uuid,storage:taskStorage,changed:value=>{Object.assign(s,value);}});
 Object.assign(s,ctrl.state);
 const money=taskCore.money,solverLabel=taskCore.solverLabel,taskLabel=taskCore.taskLabel;
 const active=computed(()=>s.task?.status==='active'),pending=computed(()=>s.round?.status==='active'?(s.events||[]).filter(e=>e.status==='pending'):[]);

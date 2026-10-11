@@ -34,7 +34,7 @@ for (const role of ["user", "merchant", "admin"])
       await expect(
         page.getByText(/^(正在加载|加载中|正在读取|加载订单)/),
       ).toHaveCount(0);
-      if (["TaskAssistant","TaskDemo","TaskManage"].includes(entry.view) && await page.locator('.error-message').count()) {
+      if (["TaskAssistant","TaskManage"].includes(entry.view) && await page.locator('.error-message').count()) {
         // The task backend is a separately delivered dependency. Only its
         // explicit unavailable state is accepted here, never arbitrary errors.
         await expect(page.locator('.error-message')).toContainText('未联调');

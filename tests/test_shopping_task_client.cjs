@@ -132,9 +132,6 @@ test('customer evidence text preserves historical verification and server reason
   assert.ok(texts.some(t=>t.includes('2 → 3')&&t.includes('服务器库存与供给约束')));assert.ok(texts.some(t=>t.includes('预算不足')));assert.ok(texts.some(t=>t.includes('替代核实')));
 });
 
-test('demo technical version follows the adapted core rather than a stale hardcoded version',()=>{
-  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../frontend/src/features/store/TaskDemo.vue'),'utf8');assert.match(source,/api_version:taskCore.VERSION/);
-});
 
 test('round replay keeps latest revision once and stale history cannot overwrite a refreshed round',async()=>{
   const round={id:8,status:'closed',mode:'device'},late=defer();let count=0;
@@ -164,10 +161,6 @@ test('v1.0.2 rejects malformed nested plan, profile, rule and reconciliation val
   await assert.rejects(core.createClient(async()=>({api_version:'1.0.2',configuration_revision:1,rules:[{product_id:12,requirement_key:'fruit',title:'水果',unit_code:'piece',units_supplied:'1',verified:true,verification_source:'包装'}]})).rules('supply'),e=>e.code==='INVALID_RESPONSE');
   const reconciliation={token:'r',complete:true,total_cents:300,requirements:[{key:'fruit',title:'水果',unit_code:'piece',required_quantity:3,covered_quantity:3,missing_quantity:0,mandatory:true,surplus_quantity:'2'}],budget_difference_cents:null,plan_quantity_changes:[],extras:[],allocations:[],stock_conflicts:[],excluded_product_ids:[],pending_event_count:0,over_budget:false};
   await assert.rejects(core.createClient(async()=>({api_version:'1.0.2',reconciliation})).reconcile(7,{}),e=>e.code==='INVALID_RESPONSE');
-});
-test('demo evidence includes actual inputs, configuration and reconciliation snapshots',()=>{
-  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../frontend/src/features/store/TaskDemo.vue'),'utf8');
-  for(const key of ['input_snapshot','catalog_fingerprint','layout_revision','navigation_revision','reconciliation'])assert.ok(source.includes(key),key+' evidence missing');
 });
 
 test('restored walking objective requires a new user origin without reusing a historical route or changing objective',async()=>{

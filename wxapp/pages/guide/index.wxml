@@ -6,6 +6,9 @@
     <text class="field-label">这次购物的目的</text>
     <textarea value="{{purpose}}" bindinput="updatePurpose" maxlength="500" placeholder="例如：周末和朋友去野餐，想买些吃的和喝的"></textarea>
     <view class="examples">
+      <button size="mini" data-purpose="做番茄炒蛋要买什么" bindtap="chooseExample">番茄炒蛋</button>
+      <button size="mini" data-purpose="和朋友吃火锅准备什么食材" bindtap="chooseExample">火锅食材</button>
+      <button size="mini" data-purpose="宿舍没有锅想买点便携食物" bindtap="chooseExample">宿舍即食</button>
       <button size="mini" data-purpose="准备明天的早餐" bindtap="chooseExample">准备早餐</button>
       <button size="mini" data-purpose="周末和朋友去野餐" bindtap="chooseExample">周末野餐</button>
       <button size="mini" data-purpose="给朋友准备生日聚会" bindtap="chooseExample">生日聚会</button>

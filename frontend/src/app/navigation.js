@@ -13,7 +13,6 @@ export const pages = [
   ["shop/catalog", "商品目录", "购物服务", "ShoppingBag", ["user"], "Catalog"],
   ["shop/guide", "智能导购", "购物服务", "Sparkles", ["user"], "Guide"],
   ["shop/task", "智购任务助手", "购物服务", "List", ["user"], "TaskAssistant"],
-  ["shop/task-demo", "任务竞赛演示", "购物服务", "List", ["user"], "TaskDemo"],
   ["shop/map", "门店地图", "购物服务", "Map", ["user"], "Map"],
   ["shop/cart", "我的购物车", "购物服务", "ShoppingCart", ["user"], "Cart"],
   ["shop/orders", "我的订单", "我的账户", "Receipt", ["user"], "Orders"],
