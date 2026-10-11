@@ -1,0 +1,359 @@
+{
+  "schema_version": "1.0",
+  "acceptance_date_local": "2026-10-11",
+  "timezone": "Asia/Shanghai",
+  "source_commit": "ef9bd8f4c865ce090c8e7ecfed12dfdf82dabb81",
+  "api_version": "1.0.2",
+  "overall_field_acceptance_complete": false,
+  "human_participant_count": 0,
+  "physical_phone_tested": false,
+  "real_store_measured": false,
+  "network_mocks_used": false,
+  "scan_events_injected": false,
+  "environment": {
+    "python": "3.12.10",
+    "ortools": "9.15.6755",
+    "wechat_devtools": "2.02.2608060",
+    "automator": "0.12.1",
+    "requested_base_library": "3.17.1",
+    "actual_base_library": "3.15.2",
+    "base_library_source": "ignored project.private.config.json override",
+    "platform": "devtools",
+    "simulator_model": "iPhone 12/13 (Pro)",
+    "database": "work/field-acceptance/2026-10-11/hardware-acceptance.db"
+  },
+  "native_smoke": [
+    {
+      "name": "home",
+      "details": {
+        "product_count": 4,
+        "error": null
+      }
+    },
+    {
+      "name": "home_task_entry",
+      "details": {
+        "page": "pages/task-assistant/index",
+        "catalog_count": 1,
+        "history_count": 9
+      }
+    },
+    {
+      "name": "catalog",
+      "details": {
+        "product_count": 39,
+        "public_demo_skus": [
+          38,
+          39
+        ]
+      }
+    },
+    {
+      "name": "map_3d",
+      "details": {
+        "is_demo": true,
+        "view": "3d",
+        "selected_product_id": 38,
+        "selected_shelf": "drink-c01",
+        "shelves": 8,
+        "floors": 1
+      }
+    },
+    {
+      "name": "original_cart",
+      "details": {
+        "empty": true,
+        "error": null
+      }
+    },
+    {
+      "name": "member",
+      "details": {
+        "logged_in": true,
+        "user_id": 4,
+        "points": 4
+      }
+    },
+    {
+      "name": "partial_recovered",
+      "details": {
+        "paid": true,
+        "partial": true,
+        "missing_quantity": 720
+      }
+    },
+    {
+      "name": "runtime_observation",
+      "details": {
+        "exceptions": 0,
+        "console_error_messages": 0,
+        "scope": "observed smoke interval only"
+      }
+    }
+  ],
+  "complete_task": {
+    "task_id": 6,
+    "task_status": "completed",
+    "order_paid": true,
+    "total_cents": 600,
+    "sales_quantity": 3,
+    "package_supply_ml_by_public_rule": 1140,
+    "required_ml": 1100,
+    "paid_allocated_ml": 1100,
+    "scope": "native inputs and persisted result observed; initial GUI automation did not finish cleanly"
+  },
+  "cancel_order": [
+    {
+      "name": "pending",
+      "details": {
+        "task_id": 9,
+        "task_status": "awaiting_payment",
+        "order_number": "SC-20261011-082612-828431",
+        "payment_status": "pending"
+      }
+    },
+    {
+      "name": "cancelled",
+      "details": {
+        "task_id": 9,
+        "task_status": "active",
+        "order_status": "cancelled",
+        "payment_status": "pending",
+        "cart_items": 0,
+        "paid_quantity": 0
+      }
+    },
+    {
+      "name": "native_page_readback",
+      "details": {
+        "task_id": 9,
+        "status": "active",
+        "order_cancelled": true,
+        "cart_items": 0
+      }
+    },
+    {
+      "name": "cleanup",
+      "details": {
+        "task_status": "cancelled"
+      }
+    }
+  ],
+  "partial_payment": [
+    {
+      "name": "pending",
+      "details": {
+        "task_id": 10,
+        "task_status": "awaiting_payment",
+        "order_number": "SC-20261011-082649-077348",
+        "payment_status": "pending"
+      }
+    },
+    {
+      "name": "partial_paid",
+      "details": {
+        "task_id": 10,
+        "task_status": "partial",
+        "payment_status": "paid",
+        "required_quantity": 1100,
+        "paid_quantity": 380,
+        "missing_quantity": 720,
+        "total_cents": 200
+      }
+    },
+    {
+      "name": "native_partial_page_readback",
+      "details": {
+        "task_id": 10,
+        "payment_status": "paid",
+        "task_result": {
+          "statusText": "任务部分完成",
+          "partial": true,
+          "requirements": [
+            {
+              "accepted_product_ids": [],
+              "key": "field_water_volume",
+              "locked_product_id": null,
+              "mandatory": true,
+              "preferred_product_ids": [],
+              "required_quantity": 1100,
+              "title": "饮用水公开规格演示",
+              "unit_code": "ml",
+              "planned_quantity": 0,
+              "user_picked_quantity": 0,
+              "confirmed_allocated_quantity": 0,
+              "ordered_allocated_quantity": 380,
+              "paid_allocated_quantity": 380,
+              "missing": 720
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "public_data_source": {
+    "url": "https://www.hkexnews.hk/listedco/listconews/sehk/2025/0425/2025042503152_c.pdf#page=17",
+    "issuer": "农夫山泉",
+    "reporting_period": "2024",
+    "pdf_page_1_based": 17,
+    "facts": [
+      "天然水380ml规格",
+      "天然水550ml规格"
+    ],
+    "retrieved_client_date": "2026-10-11"
+  },
+  "synthetic_fields": [
+    "price_cents",
+    "stock_quantity",
+    "shelf_assignment",
+    "store_layout",
+    "shopping_goals"
+  ],
+  "physical_package_verified": false,
+  "planner_oracle": {
+    "scope": "minimum_price_shared_sales_unit_assignment_only",
+    "repeats_per_case": 3,
+    "cases": [
+      {
+        "id": "normal",
+        "oracle": {
+          "status": "OPTIMAL",
+          "minimum_cents": 600,
+          "examined": 121
+        },
+        "agreement": true,
+        "solver_statuses": [
+          "OPTIMAL",
+          "OPTIMAL",
+          "OPTIMAL"
+        ],
+        "total_cents": [
+          600,
+          600,
+          600
+        ]
+      },
+      {
+        "id": "budget_short",
+        "oracle": {
+          "status": "INFEASIBLE",
+          "minimum_cents": null,
+          "examined": 121
+        },
+        "agreement": true,
+        "solver_statuses": [
+          "INFEASIBLE",
+          "INFEASIBLE",
+          "INFEASIBLE"
+        ],
+        "total_cents": [
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "id": "exclude_small",
+        "oracle": {
+          "status": "OPTIMAL",
+          "minimum_cents": 800,
+          "examined": 11
+        },
+        "agreement": true,
+        "solver_statuses": [
+          "OPTIMAL",
+          "OPTIMAL",
+          "OPTIMAL"
+        ],
+        "total_cents": [
+          800,
+          800,
+          800
+        ]
+      },
+      {
+        "id": "lock_large",
+        "oracle": {
+          "status": "OPTIMAL",
+          "minimum_cents": 800,
+          "examined": 11
+        },
+        "agreement": true,
+        "solver_statuses": [
+          "OPTIMAL",
+          "OPTIMAL",
+          "OPTIMAL"
+        ],
+        "total_cents": [
+          800,
+          800,
+          800
+        ]
+      }
+    ]
+  },
+  "related_python_test": {
+    "command": ".venv/Scripts/python.exe -m pytest tests/test_shopping_task_experiment.py -q",
+    "passed": 10,
+    "failed": 0
+  },
+  "earlier_passive_hardware_observation": {
+    "port": "COM5",
+    "heartbeat_samples": 15,
+    "responsive_samples": 15,
+    "jpeg": {
+      "sha256": "a01f094d5eec20c61ef6496d79004cd1a1b5d82b813ae091caa3f027dcc51ad0",
+      "byte_count": 18617,
+      "decoded_size": [
+        640,
+        480
+      ],
+      "decoder_verified": true
+    },
+    "actual_class_events": 0,
+    "release_close_reason": "device_released",
+    "restart_close_reason": "backend_restart",
+    "backend_process_restart_only": true,
+    "physical_object_actions": false,
+    "recognition_accuracy_measured": false
+  },
+  "automation_limitations": [
+    "SDK native confirmModal returned without a dialog callback; actual OS window clicks were attempted.",
+    "GUI scripts had selector, timing, dialog and assertion failures; these are retained locally, not reported as all-green tests.",
+    "API cancellation and partial payment were repeated with actual wx.request callbacks and native page readback.",
+    "CLI agent log query returned agent.skills is empty in app.json; historical console was not audited.",
+    "Zero console errors/exceptions applies only to the later native smoke observation interval.",
+    "Requested 3.17.1 was not exercised; actual simulator used local override 3.15.2."
+  ],
+  "local_evidence_sha256": {
+    "hardware-live-evidence.json": "eccde5ff3a54df825989dc749dfdd7b6d7d60513ae7bf7f0c21825c730363486",
+    "restart-after.json": "c4ad89a1767ba9f50da32dd7fcbb2ab489a79a76f5468df313cc53ac0a0cd0d5",
+    "demo-data-provenance.json": "c632b78eda0622b143411bf5647f80a9ca620fb34509291bc52d9a9a66e10d40",
+    "demo-functional-results.json": "92447caae78e757df526081b726332e05c4a1a3d89cf82ef1b98f0b175eba600",
+    "mini-live-evidence.json": "d23f15cad792a93163326ea94ca838765344fb802c697b5538defbc6a2a5993a",
+    "mini-checkout-evidence.json": "cd6c9c82908b8dec25aa46490a7b8e4770c787ff3b48240265b1261a6128f7e5",
+    "mini-completed-result.json": "8e674ca6135eabae7592f2a9cfef6e270663d141a34e3f30624a24869d7e4c9e",
+    "mini-partial-evidence.json": "563d027a9e5023bfc0b10642935694e2f208891ae8f640d70fe7e0bc72a3d2f8",
+    "mini-cancel-evidence.json": "cacb2916802bdbc9dcbc2d0520965d1cc66f2160c25c8038d099f80b6569b35c",
+    "mini-api-cancel-result.json": "d54ee6b91b96dd2e028b0a20cafd25c98b91814b83abac60207e0735899cb18f",
+    "mini-api-partial-result.json": "3392a30de3eb7898494ea690fe6cce581410a6b62b4500591d1b81e0832d3099",
+    "mini-smoke-evidence.json": "510c825d22746e7592fbf71e568cd83c22c359c9bfcb04fbcd34880e01059b71",
+    "public-spec-oracle-input.json": "089b90284091c033283a1a43998188b4b98da4da321da2aecf91e8227dd3e9c1",
+    "public-spec-oracle-evidence.json": "b6818d3e2dc439a86e8ddcf96910bec536d04f6674d57e55ff13defdc4fce03f"
+  },
+  "not_committed": [
+    "local tokens/password fixtures",
+    "SQLite test database",
+    "screenshots",
+    "raw local diagnostics"
+  ],
+  "pending": [
+    "physical phone",
+    "real SKU entry/re-entry and decisions",
+    "physical disconnect/reboot",
+    "real packaging and store navigation verification",
+    "human user-effect experiment",
+    "requested base library 3.17.1",
+    "stable automated native modal/button sequence"
+  ]
+}

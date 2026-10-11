@@ -1,0 +1,1 @@
+participant_code,condition,task_code,order_index,input_snapshot_ref,store_versions,device_mode,start_utc,end_utc,decision_ms,check_ms,actual_walk_m,total_cents,mandatory_missing_units,wrong_sku_count,correction_count,pending_events,final_task_status,aborted,abort_reason,evidence_ref
