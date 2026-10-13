@@ -17,6 +17,14 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -e './backend[dev]'
       - run: python -m pytest tests -q
+      - name: Export fixed knowledge regression report
+        run: python -m zhigou.cli.knowledge_quality --output work/knowledge-quality-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: knowledge-quality-report
+          path: work/knowledge-quality-report.json
+          if-no-files-found: ignore
 
   frontend-and-miniapp:
     runs-on: ubuntu-latest

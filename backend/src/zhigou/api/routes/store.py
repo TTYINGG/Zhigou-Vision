@@ -8,7 +8,7 @@ from fastapi import APIRouter
 
 from zhigou.api.http import jsonify, request
 from zhigou.application.runtime import get_deepseek_service
-from zhigou.domain.knowledge_base import delete_document, list_documents, save_document
+from zhigou.domain.knowledge_base import delete_document, list_documents, save_document, KnowledgeError
 from zhigou.domain.shopping_guide import build_shopping_plan
 from zhigou.application.knowledge_tasks import KnowledgeTaskService
 from zhigou.domain.store_map import LayoutConflict, build_store_map, get_saved_layout, save_layout
@@ -16,6 +16,7 @@ from zhigou.domain.store_map import LayoutConflict, build_store_map, get_saved_l
 
 def register_routes(main_app, *, api_error, database):
     router = APIRouter(tags=["store"])
+    knowledge = KnowledgeTaskService(main_app.extensions['shopping_tasks'])
 
     @router.get("/api/products")
     def api_products():
@@ -55,6 +56,7 @@ def register_routes(main_app, *, api_error, database):
 
     @router.get("/api/admin/knowledge")
     def api_knowledge_list():
+        knowledge.scenarios()  # Establish default references before any document edits.
         return jsonify({"documents": list_documents(database)})
 
     @router.post("/api/admin/knowledge")
@@ -63,15 +65,26 @@ def register_routes(main_app, *, api_error, database):
         if request.content_length and request.content_length > 100000:
             return api_error("资料过大", "INVALID_KNOWLEDGE", 413)
         try:
-            result = save_document(database, request.get_json(silent=True), document_id)
+            knowledge.scenarios()
+            payload=request.get_json(silent=True)
+            if document_id is not None and (not isinstance(payload,dict) or not isinstance(payload.get('expected_revision'),str)):
+                raise KnowledgeError('编辑资料需要当前版本，请刷新客户端','REVISION_REQUIRED',400)
+            result = save_document(database, payload, document_id)
             return jsonify({"id": result, "documents": list_documents(database)})
+        except KnowledgeError as exc:
+            return api_error(str(exc),exc.code,exc.status)
         except ValueError as exc:
             return api_error(str(exc), "INVALID_KNOWLEDGE", 400)
 
     @router.delete("/api/admin/knowledge/{document_id:int}")
     def api_knowledge_delete(document_id: int):
-        if not delete_document(database, document_id):
-            return api_error("资料不存在", "NOT_FOUND", 404)
+        try:
+            knowledge.scenarios()
+            payload=request.get_json(silent=True)
+            if not isinstance(payload,dict) or not isinstance(payload.get('expected_revision'),str):raise KnowledgeError('删除资料需要当前版本','REVISION_REQUIRED',400)
+            if not delete_document(database, document_id,payload['expected_revision']):return api_error("资料不存在", "NOT_FOUND", 404)
+        except KnowledgeError as exc:
+            return api_error(str(exc),exc.code,exc.status)
         return jsonify({"ok": True})
 
     @router.post("/api/shopping/plan")

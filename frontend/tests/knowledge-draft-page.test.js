@@ -32,3 +32,21 @@ test('late mini program confirm cannot redirect after leaving the page',async()=
   const confirming=instance.submit();instance.onHide();pending.resolve({task:{id:9}});await confirming;
   assert.deepEqual(redirects,[]);instance.onUnload();
 });
+
+test('native current discovery restores server form and late save does not alter a hidden page',async()=>{
+  let paths=[];const saved=proposal(6);saved.input={budget_cents:1234,rows:[{ingredient_key:'egg',included:true,key:'egg',unit_code:'piece',quantity:3}]};
+  api.request=async path=>{paths.push(path);return {api_version:'1.0.2',bridge_version:'1.1.0',proposal:saved};};
+  const instance=page();instance.onLoad({});await instance.onShow();
+  assert.equal(paths[0],'/api/shopping/task-drafts/current');assert.equal(instance.data.form.rows[0].quantity,'3');assert.equal(instance.data.form.budget,'12.34');assert.equal(instance.data.form.acknowledged,false);
+  const pending=deferred();api.request=()=>pending.promise;const saving=instance.saveInput();instance.onHide();pending.resolve({api_version:'1.0.2',bridge_version:'1.1.0',proposal:{...saved,revision:2}});await saving;
+  assert.equal(instance.data.proposal.revision,1);assert.equal(instance.data.message,'');instance.onUnload();
+});
+
+test('native history discards another account response and stale archive confirmation cannot write',async()=>{
+  const pending=deferred();let writes=0;api.request=()=>pending.promise;
+  const instance=page();instance.visible=true;instance.data.proposal=proposal(1);instance.data.form=core.form(instance.data.proposal);
+  const loading=instance.loadHistory();instance.onHide();pending.resolve({api_version:'1.0.2',bridge_version:'1.1.0',proposals:[{id:1,status:'draft',revision:1,purpose:'顾客隐私'}],next_cursor:null});await loading;
+  assert.deepEqual(instance.data.history,[]);
+  instance.visible=true;global.wx.showModal=options=>{global.archiveModal=options;};api.request=async()=>{writes++;};
+  const archiving=instance.archive();instance.onHide();global.archiveModal.success({confirm:true});await archiving;assert.equal(writes,0);instance.onUnload();
+});

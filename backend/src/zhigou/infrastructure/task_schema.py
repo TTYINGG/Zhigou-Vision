@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS shopping_task_schema(version INTEGER PRIMARY KEY);
 INSERT OR IGNORE INTO shopping_task_schema VALUES(1);
 CREATE TABLE IF NOT EXISTS task_feature_flags(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS knowledge_scenario_configuration(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,payload TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS knowledge_scenario_seed_versions(version INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS knowledge_task_drafts(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL REFERENCES users(id),revision INTEGER NOT NULL DEFAULT 1,status TEXT NOT NULL DEFAULT 'draft',task_id INTEGER REFERENCES shopping_tasks(id),payload TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS task_knowledge_snapshots(task_id INTEGER PRIMARY KEY REFERENCES shopping_tasks(id),payload TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS task_configuration_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);
@@ -49,6 +50,12 @@ CREATE TABLE IF NOT EXISTS task_device_receipts(epoch INTEGER NOT NULL, event_id
 def initialize_task_schema(database):
     with database._connect() as c:
         c.executescript(SCHEMA)
+        columns={row['name'] for row in c.execute('PRAGMA table_info(knowledge_task_drafts)')}
+        for name,definition in [('input_payload',"TEXT NOT NULL DEFAULT '{}'"),('updated_at',"TEXT NOT NULL DEFAULT ''")]:
+            if name not in columns:
+                c.execute(f'ALTER TABLE knowledge_task_drafts ADD COLUMN {name} {definition}')
+        c.execute("UPDATE knowledge_task_drafts SET updated_at=created_at WHERE updated_at=''")
+        c.execute('CREATE INDEX IF NOT EXISTS knowledge_draft_owner_status ON knowledge_task_drafts(user_id,status,id)')
         c.executescript("""CREATE TRIGGER IF NOT EXISTS task_event_insert AFTER INSERT ON task_check_events
             BEGIN INSERT INTO task_event_changes(event_id) VALUES(NEW.id); END;
             CREATE TRIGGER IF NOT EXISTS task_event_update AFTER UPDATE OF status,decision_json ON task_check_events

@@ -4,6 +4,7 @@ from zhigou.api.http import g, jsonify, request, status_response
 from zhigou.domain.task_inputs import API_VERSION, TaskError, integer
 from zhigou.application.task_configuration import TaskConfigurationService
 from zhigou.application.knowledge_tasks import KnowledgeTaskService, BRIDGE_VERSION
+from zhigou.domain.knowledge_health import inspect_knowledge
 
 
 def register_routes(app, *, current_user, tasks, database):
@@ -44,9 +45,29 @@ def register_routes(app, *, current_user, tasks, database):
     def create_draft():
         return call(lambda: knowledge_tasks.create(uid(), body()), bridge=True)
 
+    @router.get("/api/shopping/task-drafts/current")
+    def current_draft():
+        return call(lambda: knowledge_tasks.current(uid()), bridge=True)
+
+    @router.get("/api/shopping/task-drafts")
+    def draft_history():
+        return call(lambda: knowledge_tasks.history(uid(),*page(),request.args.get('status','draft')), bridge=True)
+
     @router.get("/api/shopping/task-drafts/{did}")
     def get_draft(did: int):
         return call(lambda: knowledge_tasks.get(uid(), did), bridge=True)
+
+    @router.patch("/api/shopping/task-drafts/{did}/input")
+    def save_draft_input(did: int):
+        return call(lambda: knowledge_tasks.save_input(uid(),did,body()), bridge=True)
+
+    @router.post("/api/shopping/task-drafts/{did}/archive")
+    def archive_draft(did: int):
+        return call(lambda: knowledge_tasks.archive(uid(),did,body()), bridge=True)
+
+    @router.delete("/api/shopping/task-drafts/{did}")
+    def delete_draft(did: int):
+        return call(lambda: knowledge_tasks.remove(uid(),did), bridge=True)
 
     @router.post("/api/shopping/task-drafts/{did}/confirm")
     def confirm_draft(did: int):
@@ -56,6 +77,10 @@ def register_routes(app, *, current_user, tasks, database):
     @router.put("/api/admin/knowledge/scenarios")
     def knowledge_scenarios():
         return call(lambda: knowledge_tasks.scenarios(body() if request.method == "PUT" else None), bridge=True)
+
+    @router.get('/api/admin/knowledge/health')
+    def knowledge_health():
+        return call(lambda: {'bridge_version':BRIDGE_VERSION,**inspect_knowledge(knowledge_tasks)},bridge=True)
 
     @router.post("/api/shopping/tasks/preview")
     def preview():

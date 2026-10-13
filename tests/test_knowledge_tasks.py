@@ -44,6 +44,28 @@ def test_confirm_atomic_snapshot_replay_and_required_guard(env):
     assert c.post(path,headers=headers(users),json={**data,'idempotency_key':'other'}).status_code==409
 
 
+def test_saved_verified_input_confirm_and_archive_keep_snapshot_and_replay(env):
+    _,c,users=env
+    p,data=prepare(env)
+    base=f"/api/shopping/task-drafts/{p['id']}"
+    req=data['requirements'][0]
+    saved=c.patch(base+'/input',headers=headers(users),json={'expected_revision':p['revision'],'input':{
+        'budget_cents':3700,'rows':[{'ingredient_key':'fruit','included':True,'key':req['key'],'unit_code':req['unit_code'],'quantity':4}]}})
+    assert saved.status_code==200,saved.text
+    data={**data,'expected_revision':saved.json()['proposal']['revision'],'budget_cents':3700,
+          'requirements':[{**req,'required_quantity':4}]}
+    confirmed=c.post(base+'/confirm',headers=headers(users),json=data)
+    assert confirmed.status_code==201,confirmed.text
+    task=confirmed.json()['task'];assert task['budget_cents']==3700
+    assert task['requirements'][0]['required_quantity']==4
+    archived=c.post(base+'/archive',headers=headers(users),json={'expected_revision':confirmed.json()['proposal']['revision']})
+    assert archived.status_code==200
+    assert c.delete(base,headers=headers(users)).status_code==409
+    replay=c.post(base+'/confirm',headers=headers(users),json=data)
+    assert replay.status_code==200 and replay.json()['task']['id']==task['id']
+    assert replay.json()['task']['knowledge_context']==task['knowledge_context']
+
+
 def test_stale_catalog_and_acknowledgement_reject_without_task(env):
     app,c,users=env
     p,data=prepare(env)

@@ -347,12 +347,14 @@ def test_knowledge_and_layout_revision(env):
     )
     assert r.status_code == 200, r.text
     document = r.json()["id"]
+    document_revision = next(d["revision"] for d in r.json()["documents"] if d["id"] == document)
     assert (
         c.put(
             f"/api/admin/knowledge/{document}",
             headers=headers,
             json={
                 "title": "更新资料",
+                "expected_revision": document_revision,
                 "source": "测试门店",
                 "content": "早餐选择水果。",
             },
@@ -360,7 +362,7 @@ def test_knowledge_and_layout_revision(env):
         == 200
     )
     assert (
-        c.delete(f"/api/admin/knowledge/{document}", headers=headers).status_code == 200
+        c.request("DELETE",f"/api/admin/knowledge/{document}", headers=headers,json={"expected_revision":next(d["revision"] for d in c.get("/api/admin/knowledge",headers=headers).json()["documents"] if d["id"]==document)}).status_code == 200
     )
     data = c.get("/api/store-map").json()
     payload = {"layout": data["layout"], "revision": data["revision"]}

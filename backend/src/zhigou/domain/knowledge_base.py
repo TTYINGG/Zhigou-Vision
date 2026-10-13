@@ -88,9 +88,31 @@ def initialize_knowledge(database):
                     conn.execute("INSERT INTO knowledge_documents(title,content,source) VALUES(?,?,?)", (title, content, source))
             conn.execute("INSERT INTO knowledge_seed_versions VALUES(3)")
 
+class KnowledgeError(ValueError):
+    def __init__(self,message,code,status=409):
+        super().__init__(message)
+        self.code,self.status=code,status
+
+
+def document_revision(document):
+    return hashlib.sha256(json.dumps({key:document[key] for key in ('title','content','source')},ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+
+
+def linked_scenarios(connection,document_id):
+    if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='knowledge_scenario_configuration'").fetchone():return []
+    row=connection.execute('SELECT payload FROM knowledge_scenario_configuration WHERE id=1').fetchone()
+    if not row:return []
+    return [{k:s[k] for k in ('id','title','active')} for s in json.loads(row['payload']) if document_id in s.get('document_ids',[])]
+
+
+def check_document_revision(document,expected):
+    if expected is not None and expected!=document_revision(document):
+        raise KnowledgeError('资料已由另一端修改，请重新读取并合并草稿','STALE_DOCUMENT')
+
+
 def list_documents(database):
     with database._connect() as conn:
-        return [dict(row) for row in conn.execute("SELECT * FROM knowledge_documents ORDER BY id")]
+        return [{**dict(row),'revision':document_revision(row),'linked_scenarios':linked_scenarios(conn,row['id'])} for row in conn.execute("SELECT * FROM knowledge_documents ORDER BY id")]
 
 def save_document(database, payload, document_id=None):
     if not isinstance(payload, dict): raise ValueError("请提交资料标题、正文和来源")
@@ -101,16 +123,26 @@ def save_document(database, payload, document_id=None):
             raise ValueError(f"{field}不能为空，且最多{limit}字")
         data[field] = value.strip()
     with database._connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
         if document_id is None:
             if conn.execute("SELECT count(*) FROM knowledge_documents").fetchone()[0] >= 200: raise ValueError("演示资料库最多200篇文档")
             document_id = conn.execute("INSERT INTO knowledge_documents(title,content,source) VALUES(:title,:content,:source)", data).lastrowid
         else:
+            previous=conn.execute('SELECT * FROM knowledge_documents WHERE id=?',(document_id,)).fetchone()
+            if previous is None:raise ValueError('资料不存在，请刷新后重试')
+            check_document_revision(previous,payload.get('expected_revision'))
             changed = conn.execute("UPDATE knowledge_documents SET title=:title,content=:content,source=:source,updated_at=CURRENT_TIMESTAMP WHERE id=:id", {**data, "id": document_id}).rowcount
             if not changed: raise ValueError("资料不存在，请刷新后重试")
     return document_id
 
-def delete_document(database, document_id):
+def delete_document(database, document_id, expected_revision=None):
     with database._connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        previous=conn.execute('SELECT * FROM knowledge_documents WHERE id=?',(document_id,)).fetchone()
+        if previous is None:return False
+        check_document_revision(previous,expected_revision)
+        links=linked_scenarios(conn,document_id)
+        if links:raise KnowledgeError('资料仍关联场景：'+ '、'.join(s['title'] for s in links)+'；请先显式解除关联','DOCUMENT_IN_USE')
         return conn.execute("DELETE FROM knowledge_documents WHERE id=?", (document_id,)).rowcount > 0
 
 def tokens(text):

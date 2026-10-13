@@ -133,6 +133,7 @@ async function save() {
       method = "POST";
     } else if (mode === "role") path = `/admin/users/${row.id}/role`;
     else if (row) path += `/${row.id}`;
+    if(key==='knowledge'&&row)body={...body,expected_revision:row.revision};
     if (key === "users" && mode !== "role" && !body.phone) body.phone = null;
     const result = await api(path, { method, body });
     if (key === "products" && submittedImage) {
@@ -175,7 +176,7 @@ async function remove(row) {
   if (!await confirmAction(`确认删除资料「${row.title}」？`, { title: "删除资料", confirmText: "确认删除", danger: true })) return;
   busy.value = true;
   const result = await act(() =>
-    api(`${config.endpoint}/${row.id}`, { method: "DELETE" }),
+    api(`${config.endpoint}/${row.id}`, { method: "DELETE",body:{expected_revision:row.revision} }),
   );
   if (result) await load();
   busy.value = false;
