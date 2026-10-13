@@ -10,6 +10,7 @@ from zhigou.api.http import jsonify, request
 from zhigou.application.runtime import get_deepseek_service
 from zhigou.domain.knowledge_base import delete_document, list_documents, save_document
 from zhigou.domain.shopping_guide import build_shopping_plan
+from zhigou.application.knowledge_tasks import KnowledgeTaskService
 from zhigou.domain.store_map import LayoutConflict, build_store_map, get_saved_layout, save_layout
 
 
@@ -57,7 +58,7 @@ def register_routes(main_app, *, api_error, database):
         return jsonify({"documents": list_documents(database)})
 
     @router.post("/api/admin/knowledge")
-    @router.put("/api/admin/knowledge/{document_id}")
+    @router.put("/api/admin/knowledge/{document_id:int}")
     def api_knowledge_save(document_id: int = None):
         if request.content_length and request.content_length > 100000:
             return api_error("资料过大", "INVALID_KNOWLEDGE", 413)
@@ -67,7 +68,7 @@ def register_routes(main_app, *, api_error, database):
         except ValueError as exc:
             return api_error(str(exc), "INVALID_KNOWLEDGE", 400)
 
-    @router.delete("/api/admin/knowledge/{document_id}")
+    @router.delete("/api/admin/knowledge/{document_id:int}")
     def api_knowledge_delete(document_id: int):
         if not delete_document(database, document_id):
             return api_error("资料不存在", "NOT_FOUND", 404)
@@ -88,6 +89,8 @@ def register_routes(main_app, *, api_error, database):
                 list_documents(database)
                 if payload.get("use_knowledge", True)
                 else None,
+                scenarios=KnowledgeTaskService(main_app.extensions['shopping_tasks']).scenarios()['scenarios']
+                if payload.get('use_knowledge', True) else None,
             )
         except ValueError as exc:
             return api_error(str(exc), "INVALID_PURPOSE", 400)

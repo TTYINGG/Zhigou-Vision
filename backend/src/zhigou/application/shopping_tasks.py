@@ -187,15 +187,17 @@ class ShoppingTaskService:
             existing = self._replayed(c, uid, "create", key, values)
             if existing:
                 return {"task": self.get_task(c, existing["id"], uid)}, 200
-            self._sync_user(c, uid)
-            if c.execute("SELECT 1 FROM shopping_tasks WHERE user_id=? AND status IN ('active','awaiting_payment')", (uid,)).fetchone():
-                raise TaskError("已有活动或待支付任务", "ACTIVE_TASK_EXISTS", 409)
-            timestamp = now()
-            cursor = c.execute("INSERT INTO shopping_tasks(user_id,purpose,budget_cents,requirements_json,excluded_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
-                (uid, values["purpose"], values["budget_cents"], canonical(values["requirements"]), canonical(values["excluded_product_ids"]), timestamp, timestamp))
-            tid = cursor.lastrowid
+            tid = self.create_in_transaction(c, uid, values)
             self._save_replay(c, uid, "create", key, values, {"id": tid})
             return {"task": self.get_task(c, tid, uid)}, 201
+
+    def create_in_transaction(self, c, uid, values):
+        self._sync_user(c, uid)
+        if c.execute("SELECT 1 FROM shopping_tasks WHERE user_id=? AND status IN ('active','awaiting_payment')", (uid,)).fetchone():
+            raise TaskError("已有活动或待支付任务", "ACTIVE_TASK_EXISTS", 409)
+        timestamp = now()
+        return c.execute("INSERT INTO shopping_tasks(user_id,purpose,budget_cents,requirements_json,excluded_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+            (uid, values["purpose"], values["budget_cents"], canonical(values["requirements"]), canonical(values["excluded_product_ids"]), timestamp, timestamp)).lastrowid
 
     def _sync_user(self, c, uid):
         for row in c.execute("SELECT * FROM shopping_tasks WHERE user_id=? AND status='awaiting_payment'", (uid,)).fetchall():
@@ -230,6 +232,7 @@ class ShoppingTaskService:
 
     def get_task(self, c, tid, uid):
         row = self._row(c, tid, uid)
+        knowledge = c.execute("SELECT payload FROM task_knowledge_snapshots WHERE task_id=?", (tid,)).fetchone()
         req = json.loads(row["requirements_json"])
         products, rules, substitutes, fingerprint = self.catalog(c)
         rules = self.effective_rules(req, rules, substitutes)
@@ -261,7 +264,7 @@ class ShoppingTaskService:
                       for a in c.execute("SELECT * FROM task_activity WHERE task_id=? ORDER BY id DESC LIMIT 100", (tid,))]
         legacy_input_stale = bool(plan and "task_input_snapshot" not in plan and c.execute("SELECT 1 FROM task_activity WHERE task_id=? AND kind='patch' AND revision_after>? LIMIT 1", (tid, plan["task_revision"])).fetchone())
         stale = bool(plan and (plan["catalog_fingerprint"] != fingerprint or plan["cart_revision"] != self.cart_revision(c, uid) or plan.get("task_input_snapshot", task_input_snapshot) != task_input_snapshot or legacy_input_stale or plan_units_stale or not self.navigation_fresh(c, plan)))
-        return {"id": tid, "user_id": uid, "purpose": row["purpose"], "status": row["status"], "budget_cents": row["budget_cents"],
+        return {"id": tid, "user_id": uid, "purpose": row["purpose"], "status": row["status"], "budget_cents": row["budget_cents"], "knowledge_context": json.loads(knowledge[0]) if knowledge else None,
             "task_revision": row["revision"], "cart_revision": self.cart_revision(c, uid), "requirements": req, "excluded_product_ids": json.loads(row["excluded_json"]),
             "picked": picked, "accepted_plan_id": row["accepted_plan_id"], "plan": plan, "order": order,
             "catalog_fingerprint": fingerprint, "plan_stale": stale,

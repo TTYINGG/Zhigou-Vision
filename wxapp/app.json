@@ -20,7 +20,10 @@
     "pages/rag-demo/index",
     "pages/store-editor/index",
     "pages/merchant-gifts/index",
-    "pages/task-assistant/index"
+    "pages/task-assistant/index",
+    "pages/knowledge-draft/index",
+    "pages/knowledge-scenarios/index",
+    "pages/knowledge-supply/index"
   ],
   "window": {
     "navigationBarTitleText": "智购视界",

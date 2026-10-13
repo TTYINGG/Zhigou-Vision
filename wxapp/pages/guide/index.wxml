@@ -14,6 +14,7 @@
       <button size="mini" data-purpose="给朋友准备生日聚会" bindtap="chooseExample">生日聚会</button>
       <button size="mini" data-purpose="买一些打扫家里用的清洁用品" bindtap="chooseExample">居家清洁</button>
     </view>
+    <button bindtap="createDraft" disabled="{{loading || !purpose}}">转为采购需求</button>
     <button class="generate" bindtap="generatePlan" loading="{{loading}}" disabled="{{loading}}">{{loading ? '正在整理采购清单' : '生成采购清单'}}</button>
     <text wx:if="{{error}}" class="error">{{error}}</text>
     <button wx:if="{{error}}" size="mini" bindtap="openSettings">检查服务器连接</button>

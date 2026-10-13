@@ -34,6 +34,9 @@ def test_mini_program_declares_complete_page_tree():
         "pages/store-editor/index",
         "pages/merchant-gifts/index",
         "pages/task-assistant/index",
+        "pages/knowledge-draft/index",
+        "pages/knowledge-scenarios/index",
+        "pages/knowledge-supply/index",
     ]
     for page in config["pages"]:
         for suffix in ("js", "json", "wxml", "wxss"):

@@ -22,7 +22,7 @@ def allowed_roles(path, method):
     if path.startswith(("/api/video/", "/api/camera/")): return ALL_ROLES if method == "GET" else STAFF
     if path in {"/api/state", "/api/snapshot", "/api/scan-event", "/api/checkout", "/api/orders", "/api/shopping/task-catalog"}:
         return ALL_ROLES
-    if path.startswith(("/api/cart/", "/api/orders/", "/api/member/", "/api/voice/", "/api/shopping/tasks", "/api/shopping/check-rounds/", "/api/shopping/check-events/")):
+    if path.startswith(("/api/cart/", "/api/orders/", "/api/member/", "/api/voice/", "/api/shopping/tasks", "/api/shopping/task-drafts", "/api/shopping/check-rounds/", "/api/shopping/check-events/")):
         return ALL_ROLES
     if path in {"/api/auth/profile", "/api/auth/password", "/api/auth/account"}: return ALL_ROLES
     return {"admin"}

@@ -27,6 +27,7 @@ Page(sessionPage.withSession({
     const items = plan.items.map(item => item.id === id ? { ...item, found: !item.found } : item);
     this.setData({ plan: { ...plan, items }, foundCount: items.filter(item => item.found).length });
   },
+  async createDraft(){const session=api.getSessionContext();if(this.data.loading||!this.data.purpose.trim())return;this.setData({loading:true,error:''});try{const r=await api.request('/api/shopping/task-drafts',{method:'POST',data:{purpose:this.data.purpose}});if(api.isSessionCurrent(session))wx.navigateTo({url:'/pages/knowledge-draft/index?id='+r.proposal.id});}catch(e){if(api.isSessionCurrent(session))this.setData({error:api.toUserMessage(e)});}finally{if(api.isSessionCurrent(session))this.setData({loading:false});}},
   openSettings() { wx.navigateTo({ url: "/pages/settings/index" }); },
   openMap(event) { wx.navigateTo({ url: `/pages/store-map/index?product_id=${encodeURIComponent(event.currentTarget.dataset.id)}` }); },
   addProduct(event) {

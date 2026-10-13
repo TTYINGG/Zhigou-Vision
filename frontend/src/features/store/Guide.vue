@@ -1,8 +1,10 @@
 <script setup>
 import { ref } from "vue";
-import { useRoute } from "vue-router";
+import { useRouter, useRoute } from "vue-router";
 import { post, act, money } from "@/shared/api";
 import DataTable from "@/shared/components/DataTable.vue";
+const router=useRouter();
+async function draft(){busy.value=true;try{const r=await act(()=>post("/shopping/task-drafts",{purpose:query.value}), "");if(r?.proposal)router.push({path:"/shop/task-draft",query:{id:r.proposal.id}});}finally{busy.value=false;}}
 const route = useRoute(),
   merchant = route.path.endsWith("/assistant"),
   rag = route.path.endsWith("/rag"),
@@ -68,7 +70,7 @@ async function add(item) {
             : '我想准备一顿简单的早餐…'
         "
       />
-      <div class="toolbar">
+      <div class="toolbar"><button v-if="!merchant && !rag" type="button" :disabled="busy || !query.trim()" @click="draft">转为采购需求</button>
         <button
           v-for="sample in merchant
             ? ['今日经营概况', '哪些商品需要补货']

@@ -1,3 +1,4 @@
+<view wx:if="{{task.knowledge_context}}" class="panel"><text class="heading">采购知识来源快照</text><text>{{task.knowledge_context.scenario.title}}</text><view wx:for="{{task.knowledge_context.evidence}}" wx:key="id"><text>{{item.title}} · {{item.source}}</text><text>{{item.text}}</text></view><text wx:for="{{task.knowledge_context.omitted}}" wx:key="key">{{item.title}}：{{item.reason}}</text></view>
 <view class="task-page">
   <view class="hero"><text class="eyebrow">采购目标 · 可解释规划 · 人工核验</text><text class="title">{{task.purpose || '智购任务助手'}}</text><text class="subtitle">计划、已取、入车、下单、支付分别记录。</text><text class="badge">{{task ? statusText : '待创建'}}</text></view>
   <view wx:if="{{error || localError}}" class="error"><text>{{localError || error}}</text><button size="mini" bindtap="reload">重新载入</button><button size="mini" bindtap="login">登录与会话设置</button></view>

@@ -1,0 +1,1 @@
+@import "../../styles/workspace.wxss"; text{display:block;margin:12rpx 0} input,textarea,.picker{background:#f5f8f8;padding:18rpx;margin:12rpx 0} .panel{margin:24rpx;padding:24rpx;background:white;border-radius:20rpx}

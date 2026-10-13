@@ -92,6 +92,7 @@ onMounted(async()=>{await ctrl.refresh(Number(route.query.taskId)||undefined);aw
 onUnmounted(()=>{ctrl.stop();work.dispose();clearTimeout(frameTimer);});
 </script>
 <template>
+<section v-if="s.task?.knowledge_context" class="panel"><h2>采购知识来源快照</h2><p>{{s.task.knowledge_context.scenario?.title}} · {{s.task.knowledge_context.purpose}}</p><article v-for="e in s.task.knowledge_context.evidence" :key="e.id"><b>{{e.title}}</b><p>{{e.text}}</p><small>{{e.source}}</small></article><p v-for="i in s.task.knowledge_context.omitted" :key="i.key">{{i.title}}：{{i.reason}}</p></section>
   <div class="task-heading panel"><div><p class="eyebrow">采购目标 · 可解释规划 · 人工核验</p><h2>{{s.task?.purpose||'让采购目标有明确结果'}}</h2><p>计划购买、用户已取、确认入车、创建订单、订单支付分别记录。</p></div><span class="role-badge">{{s.task?taskLabel(s.task.status):'待创建'}}</span></div>
   <p v-if="s.error||localError" class="error-message" role="alert">{{localError||s.error}} <button :disabled="blocked" @click="localError='';ctrl.refresh(s.task?.id)">重新载入</button></p>
   <p v-if="s.suggestionPending" role="status">正在按新条件生成建议，仍需你接受。</p><p v-if="s.suggestionError" class="error-message" role="alert">自动建议失败：{{s.suggestionError}}。已确认修改保留。<button :disabled="blocked" @click="retrySuggestion()">重试建议</button></p>

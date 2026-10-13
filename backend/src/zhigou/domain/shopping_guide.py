@@ -6,6 +6,7 @@ from urllib.request import Request
 
 from zhigou.infrastructure.database import format_money
 from zhigou.domain.knowledge_base import retrieve
+from zhigou.domain.purchase_intent import INGREDIENTS, default_scenarios, compile_purchase_intent
 from zhigou.infrastructure.deepseek_service import DeepSeekServiceError
 
 
@@ -21,9 +22,57 @@ SCENARIOS = (
 )
 
 
+def _positive_mention(text, names):
+    """A literal negative mention is not evidence to purchase that product."""
+    for clause in re.split(r"[，,。；;\n]", text):
+        for name in names:
+            index = clause.find(name)
+            if index < 0:
+                continue
+            prefix = clause[:index]
+            if re.search(r"(?:不要|不买|不吃|不喝|不需要|不建议|不应|无需|不必)[^，,。；;]*$", prefix):
+                continue
+            owned = re.search(r"(?:已有|已经有|家里有)[^，,。；;]*$", prefix)
+            if owned and not re.search(r"补|选|买|采购", prefix[owned.start():]):
+                continue
+            return True
+    return False
+
+
+def _blocked_intent_products(purpose, products, preserve_owned_for=None):
+    """Apply literal owned/excluded ingredient constraints even without a recipe."""
+    blocked = set()
+    for clause in re.split(r"[，,。；;！!？?]", purpose):
+        prefix = re.search(r"已有|家里有|已经有|自备|不想(?:吃|喝|买)?|不要|不买|不需要|不吃|不喝|排除", clause)
+        if not prefix:
+            continue
+        owned = prefix.group() in {'已有', '家里有', '已经有', '自备'}
+        remainder = re.split(r"只|仅|就|但是|但|再买|还需要|想做|要做|准备|想买|要买", clause[prefix.end():], maxsplit=1)[0]
+        words = [v.strip() for v in re.split(r"和|以及|与|、|\s+", remainder) if v.strip()]
+        canonical = []
+        for name, aliases, groups in INGREDIENTS.values():
+            if any(any(alias in value if len(alias) > 1 else alias == value for alias in aliases) for value in words):
+                canonical.append(name)
+            if '肉' in words and 'meat' in groups:
+                canonical.append(name)
+        for product in products:
+            if owned and product['id'] in (preserve_owned_for or set()):
+                continue
+            if any(name in product['name'] for name in canonical) or any(value in product['name'] or product['name'] in value for value in words if len(value) > 1):
+                blocked.add(product['id'])
+    return blocked
+
+
+def _positive_query(purpose):
+    clauses = re.split(r"[，,。；;！!？?]", purpose)
+    return '，'.join(c for c in clauses if not re.search(r"已有|家里有|已经有|自备|不想|不要|不买|不需要|不吃|不喝|排除", c))
+
+
 def _local_matches(purpose, products):
     query = purpose.lower()
     terms = set(re.findall(r"[a-z0-9]+|[\u4e00-\u9fff]{2,}", query))
+    if re.fullmatch(r"(?:买|购买|想买|要|来点)?(?:蛋|鸡蛋)[呀啊吧吗？?！!。\s]*", query):
+        terms.add("鸡蛋")
     for triggers, expanded in SCENARIOS:
         if any(word in query for word in triggers):
             terms.update(expanded)
@@ -67,30 +116,40 @@ def _semantic_matches(purpose, products, service, evidence=None):
     return ids[:8]
 
 
-def build_shopping_plan(purpose, products, service=None, documents=None):
+def build_shopping_plan(purpose, products, service=None, documents=None, scenarios=None):
     if not isinstance(purpose, str) or not purpose.strip() or len(purpose.strip()) > 500:
         raise ValueError("请用 1～500 字描述这次来超市的目的")
     purpose = purpose.strip()
     available = [product for product in products if product["active"] and product["stock_quantity"] > 0]
-    retrieval_query = re.split(r"(?:不要|不买|不需要|不吃|不喝)", purpose, maxsplit=1)[0]
-    evidence = retrieve(retrieval_query, documents or [])
+    intent = compile_purchase_intent(purpose, available, [], documents or [], scenarios if scenarios is not None else default_scenarios(documents or [])) if documents is not None else None
+    relevant_documents = documents or []
+    scene_products = None
+    if intent and intent['scenario']:
+        document_ids = intent['scenario']['document_ids']
+        relevant_documents = [d for d in relevant_documents if d['id'] in document_ids]
+        scene_products = {pid for item in intent['ingredients'] if item['state'] in {'needed', 'optional'} for pid in item['candidate_product_ids']}
+    blocked = _blocked_intent_products(purpose, available, scene_products)
+    eligible = [p for p in available if p['id'] not in blocked and (scene_products is None or p['id'] in scene_products)]
+    # A selected scene already constrains evidence; keep its keywords even when
+    # positive intent and a negative condition occupy the same clause.
+    evidence = retrieve(purpose if intent and intent['scenario'] else _positive_query(purpose), relevant_documents)
     evidence_by_product = {}
-    for product in available:
-        matched = [hit for hit in evidence if any(name in hit["text"] for name in re.split(r"[/／]", product["name"]) if len(name) >= 2)]
+    for product in eligible:
+        matched = [hit for hit in evidence if _positive_mention(hit["text"], [name for name in re.split(r"[/／]", product["name"]) if len(name) >= 2])]
         if matched: evidence_by_product[product["id"]] = matched
     source = "local"
-    ids = _local_matches(purpose, available)
+    ids = _local_matches(purpose, eligible)
     # Exact catalog intent must not be crowded out by broadly matching documents.
     evidence_ids = sorted(evidence_by_product, key=lambda pid: (-sum(hit['score'] for hit in evidence_by_product[pid]), pid))
     ids = list(dict.fromkeys([*ids, *evidence_ids]))[:8]
-    if service and service.api_key and available:
+    if service and service.api_key and eligible:
         try:
-            ids = _semantic_matches(purpose, available, service, evidence)
+            ids = _semantic_matches(purpose, eligible, service, evidence)
             source = "deepseek"
         except (DeepSeekServiceError, ValueError, KeyError, IndexError, TypeError):
             source = "local_fallback"
     excluded = [term.strip() for segment in re.findall(r"(?:不要|不买|不需要|不吃|不喝)([^，。；,;]+)", purpose) for term in re.split(r"和|以及|、|\s+", segment) if term.strip()]
-    by_id = {product["id"]: product for product in available if not any(term in " ".join(str(product.get(key, "")) for key in ("name", "category", "purpose_tags")) or product["name"] in term for term in excluded)}
+    by_id = {product["id"]: product for product in available if product['id'] not in blocked and (scene_products is None or product['id'] in scene_products) and not any(term in " ".join(str(product.get(key, "")) for key in ("name", "category", "purpose_tags")) or product["name"] in term for term in excluded)}
     items = []
     for product_id in dict.fromkeys(ids):
         product = by_id.get(product_id)
@@ -105,6 +164,7 @@ def build_shopping_plan(purpose, products, service=None, documents=None):
     total = sum(item["price_cents"] for item in items)
     return {
         "purpose": purpose, "source": source, "items": items,
+        "intent": intent,
         "rag": {"enabled": documents is not None, "retriever": "中文双字词 BM25", "generator": "DeepSeek" if source == "deepseek" else "本地证据模板（未调用大模型）", "documents_count": len(documents or []), "evidence": evidence, "matched_chunks": len(evidence)},
         "total_cents": total, "total_display": format_money(total),
         "message": "已生成备选采购清单，可按区域与货架寻找商品。" if items else "暂未找到合适的在售商品。请补充具体品类，或请商家完善商品用途标签。",

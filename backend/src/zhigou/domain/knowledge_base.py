@@ -1,6 +1,8 @@
 """Persistent local knowledge with Chinese character/bigram BM25 retrieval."""
 import math
 import re
+import hashlib
+import json
 from collections import Counter
 
 SEEDS = [
@@ -115,15 +117,20 @@ def tokens(text):
     result = re.findall(r"[a-z0-9]+", text.lower())
     for word in re.findall(r"[\u4e00-\u9fff]+", text):
         result.extend(word[i:i+2] for i in range(len(word)-1))
-    return result
+    # Generic shopping verbs alone are not evidence that a scenario is relevant.
+    noise = {"准备", "采购", "购买", "商品", "食材", "想要", "需要", "用品", "本次", "什么", "哪些", "东西", "可以", "考虑", "选择", "超市", "买点", "一些", "一点", "本店", "推荐"}
+    return [token for token in result if token not in noise]
 
 def retrieve(query, documents, limit=5):
     chunks = []
     for doc in documents:
+        revision = hashlib.sha256(json.dumps({key: doc[key] for key in ('title', 'content', 'source')}, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
         # Fixed character windows with overlap retain nearby qualifiers.
         for start in range(0, len(doc["content"]), 420):
             content = doc["content"][start:start+500]
-            chunks.append({"id": f"kb-{doc['id']}-{start//420+1}", "document_id": doc["id"], "title": doc["title"], "source": doc["source"], "text": content})
+            chunks.append({"id": f"kb-{doc['id']}-{revision[:12]}-{start//420+1}", "document_id": doc["id"], "title": doc["title"], "source": doc["source"], "text": content,
+                           "content_hash": hashlib.sha256(content.encode('utf-8')).hexdigest(), "source_revision": revision,
+                           "start_offset": start, "end_offset": start + len(content)})
     if not chunks: return []
     bags = [Counter(tokens(c["title"] + " " + c["text"])) for c in chunks]
     lengths = [sum(b.values()) for b in bags]

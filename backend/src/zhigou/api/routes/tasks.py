@@ -3,11 +3,13 @@ from fastapi import APIRouter
 from zhigou.api.http import g, jsonify, request, status_response
 from zhigou.domain.task_inputs import API_VERSION, TaskError, integer
 from zhigou.application.task_configuration import TaskConfigurationService
+from zhigou.application.knowledge_tasks import KnowledgeTaskService, BRIDGE_VERSION
 
 
 def register_routes(app, *, current_user, tasks, database):
     router = APIRouter(tags=["shopping tasks"])
     configs = TaskConfigurationService(database)
+    knowledge_tasks = KnowledgeTaskService(tasks)
 
     def body():
         payload = request.get_json(silent=True)
@@ -15,13 +17,13 @@ def register_routes(app, *, current_user, tasks, database):
             raise TaskError("请求必须为 JSON 对象")
         return payload
 
-    def call(operation):
+    def call(operation, bridge=False):
         try:
             result = operation()
             payload, status = result if isinstance(result, tuple) else (result, 200)
             return status_response(jsonify({"api_version": API_VERSION, **payload}), status)
         except TaskError as exc:
-            return status_response(jsonify({"api_version": API_VERSION, "error": str(exc), "error_code": exc.code}), exc.status)
+            return status_response(jsonify({"api_version": API_VERSION, **({"bridge_version": BRIDGE_VERSION} if bridge else {}), "error": str(exc), "error_code": exc.code}), exc.status)
 
     def uid():
         return current_user()["id"]
@@ -37,6 +39,23 @@ def register_routes(app, *, current_user, tasks, database):
         except (TypeError, ValueError):
             raise TaskError("分页参数必须为整数")
         return integer(cursor, "cursor", 0, 2**53-1), integer(limit, "limit", 1, 100)
+
+    @router.post("/api/shopping/task-drafts")
+    def create_draft():
+        return call(lambda: knowledge_tasks.create(uid(), body()), bridge=True)
+
+    @router.get("/api/shopping/task-drafts/{did}")
+    def get_draft(did: int):
+        return call(lambda: knowledge_tasks.get(uid(), did), bridge=True)
+
+    @router.post("/api/shopping/task-drafts/{did}/confirm")
+    def confirm_draft(did: int):
+        return call(lambda: knowledge_tasks.confirm(uid(), did, body()), bridge=True)
+
+    @router.get("/api/admin/knowledge/scenarios")
+    @router.put("/api/admin/knowledge/scenarios")
+    def knowledge_scenarios():
+        return call(lambda: knowledge_tasks.scenarios(body() if request.method == "PUT" else None), bridge=True)
 
     @router.post("/api/shopping/tasks/preview")
     def preview():

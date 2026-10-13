@@ -4,6 +4,7 @@ const api=require('../../utils/api'),service=require('../../utils/supermarket');
 const empty=()=>({title:'',content:'',source:'本店资料'});
 Page(sessionPage.withSession({data:{documents:[],form:empty(),busy:false,error:'',message:''},async onShow(){
     const session = api.getSessionContext();if(!await access.requireStaff())return;this.load();},
+  scenarios(){wx.navigateTo({url:"/pages/knowledge-scenarios/index"});},
   load(){
     const session = api.getSessionContext();return service.documents().then(data=>{ if (!api.isSessionCurrent(session)) return; return this.setData({documents:data.documents,error:''}); }).catch(e=>{ if (!api.isSessionCurrent(session)) return; return this.setData({error:api.toUserMessage(e)}); });},
   field(e){this.setData({['form.'+e.currentTarget.dataset.key]:e.detail.value});},

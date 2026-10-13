@@ -4,6 +4,9 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS shopping_task_schema(version INTEGER PRIMARY KEY);
 INSERT OR IGNORE INTO shopping_task_schema VALUES(1);
 CREATE TABLE IF NOT EXISTS task_feature_flags(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS knowledge_scenario_configuration(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,payload TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS knowledge_task_drafts(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL REFERENCES users(id),revision INTEGER NOT NULL DEFAULT 1,status TEXT NOT NULL DEFAULT 'draft',task_id INTEGER REFERENCES shopping_tasks(id),payload TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS task_knowledge_snapshots(task_id INTEGER PRIMARY KEY REFERENCES shopping_tasks(id),payload TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS task_configuration_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);
 INSERT OR IGNORE INTO task_configuration_revision VALUES(1,0);
 CREATE TABLE IF NOT EXISTS task_event_changes(id INTEGER PRIMARY KEY AUTOINCREMENT,event_id INTEGER NOT NULL REFERENCES task_check_events(id));
