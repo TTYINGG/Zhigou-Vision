@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from zhigou.domain.task_inputs import TaskError, canonical, integer, text, boolean, requirements, task_input, DEVICE_LABELS
+from zhigou.domain.task_inputs import TaskError, canonical, integer, text, boolean, requirements, task_input
 from zhigou.domain.task_planner import solve, allocate
 from zhigou.infrastructure.task_schema import initialize_task_schema
 from zhigou.application.task_completion import customer_product, candidate, historical_candidate, historical_plan, comparable_plan_coverage, ACTIVITIES, stable_plan
@@ -20,13 +20,9 @@ class ShoppingTaskService:
         self.db, self.runtime = database, runtime
         initialize_task_schema(database)
         self.close_rounds("backend_restart")
-        # Seed only legacy valid visual relations; still require human confirmation.
+        # End legacy pending input without changing confirmed quantities or historical evidence.
         with self.db._connect() as c:
-            if not c.execute("SELECT 1 FROM task_feature_flags WHERE key='legacy_bindings_seeded'").fetchone():
-                for row in c.execute("SELECT id,recognition_label FROM products WHERE recognition_mode='vision'").fetchall():
-                    if row["recognition_label"] in DEVICE_LABELS:
-                        c.execute("INSERT OR IGNORE INTO product_recognition_bindings VALUES(?,?,1)", (row["recognition_label"], row["id"]))
-                c.execute("INSERT INTO task_feature_flags VALUES('legacy_bindings_seeded','true')")
+            c.execute("UPDATE task_check_events SET status='expired' WHERE status='pending' AND round_id IN (SELECT id FROM task_check_rounds WHERE mode='device')")
 
     @staticmethod
     def cart_revision(c, uid):
@@ -99,7 +95,7 @@ class ShoppingTaskService:
         for r in c.execute("SELECT r.* FROM task_check_rounds r JOIN shopping_tasks t ON t.id=r.task_id WHERE t.user_id=? AND r.status='active'", (uid,)).fetchall():
             invalid = not self.db.is_valid_session_digest(uid, r["owner_session"])
             if r["mode"] == "device":
-                invalid = invalid or not self.runtime._device_bound or self.runtime._active_user_id != uid or self.runtime._device_owner_session != r["owner_session"] or not self.runtime.device["connected"]
+                invalid = True
             if invalid:
                 self._close_for_task(c, r["task_id"], "session_or_binding_invalid")
 
@@ -503,25 +499,20 @@ class ShoppingTaskService:
         return row
 
     def start_round(self, uid, tid, session, data):
-        mode = data.get("mode", "device")
-        if mode not in {"device", "manual"}:
-            raise TaskError("mode 必须为 device/manual")
+        mode = data.get("mode", "manual")
+        if mode != "manual":
+            raise TaskError("此版本仅支持商品人工核对", "FEATURE_RETIRED", 410)
         if not session:
-            raise TaskError("需要有效登录会话", "DEVICE_BUSY", 409)
+            raise TaskError("需要有效登录会话", "ROUND_BUSY", 409)
         with self.runtime.lock, self.db._connect() as c:
             c.execute("BEGIN IMMEDIATE")
             row = self._row(c, tid, uid)
             self._versions(c, row, data)
-            if mode == "device":
-                if self.runtime.device_binding_for(uid, session) != "mine":
-                    raise TaskError("请在当前会话绑定固定设备", "DEVICE_BUSY", 409)
-                if not self.runtime.device["connected"]:
-                    raise TaskError("设备尚未连接", "DEVICE_UNAVAILABLE", 409)
             active = c.execute("SELECT * FROM task_check_rounds WHERE task_id=? AND status='active'", (tid,)).fetchone()
             if active:
-                if active["owner_session"] == session and active["mode"] == mode:
+                if active["mode"] == "manual":
                     return {"round": self._round_dict(active)}
-                raise TaskError("已有其他会话轮次", "DEVICE_BUSY", 409)
+                raise TaskError("已有其他会话轮次", "ROUND_BUSY", 409)
             rid = c.execute("INSERT INTO task_check_rounds(task_id,owner_session,mode,started_at) VALUES(?,?,?,?)", (tid, session, mode, now())).lastrowid
             return {"round": self._round_dict(self._round(c, rid, uid))}
 
@@ -548,62 +539,9 @@ class ShoppingTaskService:
         with self.runtime.lock, self.db._connect() as c:
             c.execute("BEGIN IMMEDIATE")
             row = self._round(c, rid, uid)
-            if row["owner_session"] != session:
-                raise TaskError("只能关闭本会话轮次", "DEVICE_BUSY", 409)
             if row["status"] == "active":
                 self._close_for_task(c, row["task_id"], text(data.get("reason", "user_close"), "reason", 200))
             return {"round": self._round_dict(self._round(c, rid, uid))}
-
-    def has_device_round(self, uid):
-        with self.db._connect() as c:
-            return bool(c.execute("SELECT 1 FROM task_check_rounds r JOIN shopping_tasks t ON t.id=r.task_id WHERE t.user_id=? AND r.status='active' AND r.mode='device'", (uid,)).fetchone())
-
-    def capture(self, uid, session, event):
-        """Serial hot path: candidate query and single insertion, no solver/LLM/image processing."""
-        with self.db._connect() as c:
-            epoch = c.execute("SELECT epoch FROM task_device_epoch WHERE id=1").fetchone()[0]
-            if c.execute("SELECT 1 FROM task_device_receipts WHERE epoch=? AND event_id=?", (epoch, event["event_id"])).fetchone():
-                return True
-            row = c.execute("SELECT r.*,t.excluded_json,t.requirements_json FROM task_check_rounds r JOIN shopping_tasks t ON t.id=r.task_id WHERE t.user_id=? AND r.status='active' AND r.mode='device' AND t.status='active'", (uid,)).fetchone()
-            if row is None:
-                return False
-            if row["owner_session"] != session:
-                self._close_for_task(c, row["task_id"], "session_changed")
-                return True  # Suppress this old event, never send it down a second path.
-            c.execute("INSERT INTO task_device_receipts VALUES(?,?)", (epoch, event["event_id"]))
-            excluded = json.loads(row["excluded_json"])
-            req = json.loads(row["requirements_json"])
-            _, supply, substitutes, _ = self.catalog(c)
-            timestamp = now()
-            rules = self.effective_rules(req, supply, substitutes)
-            candidates = [candidate(c, p, req, rules, excluded, timestamp)
-                          for p in c.execute("SELECT p.* FROM products p JOIN product_recognition_bindings b ON b.product_id=p.id WHERE b.class_label=? AND b.active=1 AND p.active=1 ORDER BY p.id", (event["label"],))]
-            c.execute("INSERT OR IGNORE INTO task_check_events(round_id,device_event_id,class_label,source,received_at,candidates_json) VALUES(?,?,?,'serial',?,?)",
-                (row["id"], event["event_id"], event["label"], now(), canonical(candidates)))
-            return True
-
-    def observe_heartbeat(self, uptime_ms):
-        """Persist observed uptime so a rollback during backend downtime can still be noticed."""
-        with self.db._connect() as c:
-            c.execute("BEGIN IMMEDIATE")
-            previous = c.execute("SELECT value FROM task_feature_flags WHERE key='device_uptime_ms'").fetchone()
-            restarted = previous is not None and uptime_ms < int(previous[0])
-            if restarted:
-                for r in c.execute("SELECT task_id FROM task_check_rounds WHERE status='active' AND mode='device'").fetchall():
-                    self._close_for_task(c, r[0], "device_restart")
-                c.execute("UPDATE task_device_epoch SET epoch=epoch+1 WHERE id=1")
-            c.execute("INSERT INTO task_feature_flags VALUES('device_uptime_ms',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(uptime_ms),))
-            return restarted
-
-    def legacy_scan(self, uid, event):
-        """Legacy scan and consumed receipt commit together, so it cannot later enter a check round."""
-        with self.db._connect() as c:
-            c.execute("BEGIN IMMEDIATE")
-            epoch = c.execute("SELECT epoch FROM task_device_epoch WHERE id=1").fetchone()[0]
-            inserted = c.execute("INSERT OR IGNORE INTO task_device_receipts VALUES(?,?)", (epoch, event["event_id"])).rowcount
-            if not inserted:
-                return None
-            return self.db.add_vision_item(event["label"], user_id=uid, connection=c)
 
     @staticmethod
     def _event_dict(row):
@@ -620,46 +558,3 @@ class ShoppingTaskService:
                     "next_cursor": max([cursor]+[e["id"] for e in changes]), "next_update_cursor": changes[-1]["event_revision"] if changes else update_cursor}
             events = c.execute("SELECT * FROM task_check_events WHERE round_id=? AND id>? ORDER BY id LIMIT ?", (rid, cursor, limit)).fetchall()
             return {"round": self._round_dict(row), "events": [self._event_dict(e) for e in events], "next_cursor": events[-1]["id"] if events else cursor}
-
-    def decision(self, uid, eid, session, data):
-        choice = data.get("decision")
-        key = text(data.get("idempotency_key"), "idempotency_key", 128)
-        if choice not in {"confirm", "ignore"}:
-            raise TaskError("decision 必须为 confirm/ignore")
-        quantity = integer(data.get("quantity", 0), "quantity", 1 if choice == "confirm" else 0, 10000 if choice == "confirm" else 0)
-        pid = integer(data.get("product_id"), "product_id", 1, 2**31-1) if choice == "confirm" else None
-        if choice == "ignore" and data.get("product_id") is not None:
-            raise TaskError("ignore 不携带 product_id")
-        with self.runtime.lock, self.db._connect() as c:
-            c.execute("BEGIN IMMEDIATE")
-            e = c.execute("SELECT e.* FROM task_check_events e JOIN task_check_rounds r ON r.id=e.round_id JOIN shopping_tasks t ON t.id=r.task_id WHERE e.id=? AND t.user_id=?", (eid, uid)).fetchone()
-            if e is None:
-                raise TaskError("事件不存在", "EVENT_NOT_FOUND", 404)
-            round_row = self._round(c, e["round_id"], uid)
-            if round_row["owner_session"] != session:
-                raise TaskError("本会话不拥有核验确认权", "DEVICE_BUSY", 409)
-            tid = round_row["task_id"]
-            replay = self._replayed(c, uid, f"decision:{eid}", key, data)
-            if not replay:
-                if round_row["status"] != "active":
-                    raise TaskError("轮次已关闭", "ROUND_CLOSED", 409)
-                if round_row["mode"] == "device" and (not self.runtime._device_bound or self.runtime._active_user_id != uid or self.runtime._device_owner_session != session or not self.runtime.device["connected"]):
-                    raise TaskError("设备绑定已变化", "DEVICE_BUSY", 409)
-                if e["status"] != "pending":
-                    raise TaskError("事件已有决策", "EVENT_DECIDED", 409)
-                row = self._row(c, tid, uid)
-                self._versions(c, row, data, True)
-                if choice == "confirm":
-                    if pid not in {p["product_id"] for p in json.loads(e["candidates_json"])} or not c.execute("SELECT 1 FROM product_recognition_bindings WHERE class_label=? AND product_id=? AND active=1", (e["class_label"], pid)).fetchone():
-                        raise TaskError("所选 SKU 不在有效类别候选中")
-                    old = c.execute("SELECT vision_quantity+qr_quantity FROM cart_items WHERE user_id=? AND product_id=?", (uid, pid)).fetchone()
-                    total = (old[0] if old else 0)+quantity
-                    if total > 10000:
-                        raise TaskError("购物数量超出上限")
-                    self._set_quantity(c, row, pid, total)
-                decision = {"decision": choice, "product_id": pid, "quantity": quantity, "idempotency_key": key}
-                c.execute("UPDATE task_check_events SET status=?,decision_json=? WHERE id=?", ("confirmed" if choice == "confirm" else "ignored", canonical(decision), eid))
-                self._bump(c, tid, "event_"+choice, {**decision, "event_id": eid, "physical_identity_verified": False})
-                self._save_replay(c, uid, f"decision:{eid}", key, data, {"done": True})
-            e = c.execute("SELECT * FROM task_check_events WHERE id=?", (eid,)).fetchone()
-            return {"event": self._event_dict(e), "task": self.get_task(c, tid, uid), "cart": self.db._get_cart(c, uid)}

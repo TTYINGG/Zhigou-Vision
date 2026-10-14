@@ -31,7 +31,7 @@ def register_routes(app, *, current_user, tasks, database):
 
     def session():
         current_user()
-        return getattr(g, "device_client_id", None)
+        return getattr(g, "session_digest", None)
 
     def page():
         try:
@@ -182,19 +182,11 @@ def register_routes(app, *, current_user, tasks, database):
     def close_round(rid: int):
         return call(lambda: tasks.close_round(uid(), rid, session(), body()))
 
-    @router.post("/api/shopping/check-events/{eid}/decision")
-    def decision(eid: int):
-        return call(lambda: tasks.decision(uid(), eid, session(), body()))
 
     @router.get("/api/admin/products/{pid}/purchase-profile")
     @router.put("/api/admin/products/{pid}/purchase-profile")
     def profile(pid: int):
         return call(lambda: configs.profile(pid, body() if request.method == "PUT" else None))
-
-    @router.get("/api/admin/products/{pid}/recognition-bindings")
-    @router.put("/api/admin/products/{pid}/recognition-bindings")
-    def bindings(pid: int):
-        return call(lambda: configs.bindings(pid, body() if request.method == "PUT" else None))
 
     @router.get("/api/admin/shopping/supply-rules")
     @router.put("/api/admin/shopping/supply-rules")

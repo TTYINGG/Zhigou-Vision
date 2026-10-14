@@ -8,7 +8,7 @@ if not exist ".venv\Scripts\python.exe" (
     call "%~dp0setup.bat"
     if errorlevel 1 goto failed
 )
-".venv\Scripts\python.exe" -c "import zhigou, fastapi, uvicorn, serial, PIL, multipart" >nul 2>&1
+".venv\Scripts\python.exe" -c "import zhigou, fastapi, uvicorn, PIL, multipart" >nul 2>&1
 if errorlevel 1 (
     call "%~dp0setup.bat"
     if errorlevel 1 goto failed

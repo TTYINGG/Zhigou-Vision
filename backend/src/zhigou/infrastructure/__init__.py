@@ -1,1 +1,1 @@
-"""SQLite, hardware, video and external-service adapters."""
+"""SQLite storage and external software-service adapters."""

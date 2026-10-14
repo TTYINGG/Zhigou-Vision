@@ -1,6 +1,6 @@
 """Native FastAPI endpoints; business behavior preserved from the original API.
 
-The database, inference protocols and hardware runtime are shared domain services.
+Cart, task and order rules are shared by Web and WeChat software clients.
 All web pages are owned by frontend/. No Flask or template renderer is used here.
 """
 
@@ -29,16 +29,7 @@ def register_routes(
         with runtime.lock:
             tasks = getattr(runtime, "shopping_tasks", None)
             if tasks and user:
-                tasks.close_rounds("logout", uid=user["id"], session=getattr(g, "device_client_id", None))
-            if (
-                user
-                and runtime._device_bound
-                and (runtime._active_user_id == user["id"])
-                and runtime.device_binding_for(user["id"], getattr(g, "device_client_id", None)) == "mine"
-            ):
-                runtime._device_bound = False
-                runtime._active_user_id = DEFAULT_USER_ID
-                runtime._device_owner_session = None
+                tasks.close_rounds("logout", uid=user["id"], session=getattr(g, "session_digest", None))
         token = authentication_token()
         if token:
             database.revoke_session(token)
@@ -81,13 +72,9 @@ def register_routes(
         with runtime.lock:
             if previous_user:
                 tasks = getattr(runtime, "shopping_tasks", None)
-                previous_session = getattr(g, "device_client_id", None)
+                previous_session = getattr(g, "session_digest", None)
                 if tasks:
                     tasks.close_rounds("login_session_changed", uid=previous_user["id"], session=previous_session)
-                if runtime._device_bound and runtime.device_binding_for(previous_user["id"], previous_session) == "mine":
-                    runtime._device_bound = False
-                    runtime._device_owner_session = None
-                    runtime._active_user_id = DEFAULT_USER_ID
         runtime.set_active_user(result["user"]["id"])
         state = add_server_identity(runtime.get_state())
         response = jsonify(

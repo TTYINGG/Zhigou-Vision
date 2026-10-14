@@ -1,5 +1,7 @@
 # 智购任务助手后端交接
 
+2026-10-14：本文件保留历史交付记录。当前3.0纯软件版已退役硬件能力，现行接口与部署见 [纯软件契约](software-edition-api-contract.md) 和 [最新交接](software-edition-handoff.md)。
+
 历史交付快照（契约1.0.1）。当前代码已整合到 `main` 并扩展至1.0.2；现用启动、配置条件写入、事件增量和最新验证见 [剩余功能完成交接](shopping-task-completion-handoff.md)。下文独立分支、cherry-pick和待双端联调描述仅记录当时状态。
 
 契约 **1.0.1 / implemented**，以 `shopping-task-api-contract.md` 为字段依据。工作区 `D:/githubBase/Zhigou-Vision-backend`，分支 `codex/task-assistant-backend`，基线 `09f001a8fb2a9b816d91158e9b4eab46e4042d3e`。

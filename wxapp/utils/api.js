@@ -130,8 +130,6 @@ function isAuthError(error) {
 const USER_ERROR_FALLBACKS = {
   service: "系统出现异常，请稍后重试",
   network: "网络连接异常，请检查网络后重试",
-  device: "智能购物设备响应异常，请检查设备连接",
-  video: "暂时无法获取实时画面，请稍后重试",
   voice: "智能查询暂时不可用，请稍后重试",
   cart: "购物车服务暂时不可用，请稍后重试",
   order: "订单服务暂时不可用，请稍后重试",
@@ -139,7 +137,6 @@ const USER_ERROR_FALLBACKS = {
   member: "会员服务暂时不可用，请稍后重试",
   points: "积分服务暂时不可用，请稍后重试",
   settings: "设置暂时无法保存，请稍后重试",
-  demo: "演示数据暂时不可用，请稍后重试",
 };
 
 function toUserMessage(error, context = "service") {
@@ -150,6 +147,7 @@ function toUserMessage(error, context = "service") {
   const baseUrl = getBaseUrl();
   const technical = /request\s+failed|unable|network|connect|timeout|timed?\s*out|errMsg|http\s*\d|json|syntax|typeerror|undefined|null|stack|upload\s+failed|download\s+failed/i;
 
+  if (code === "FEATURE_RETIRED") return "此功能已退役，请更新客户端并从商品目录选购";
   if (code === "INVALID_CREDENTIALS") return raw && raw.length <= 80 && !technical.test(raw) && /[\u4e00-\u9fa5]/.test(raw) ? raw : "账号或密码错误";
   if (code === "AUTH_REQUIRED" || statusCode === 401) return "请先登录会员账号";
   if (!baseUrl) return "请先在连接设置中填写服务器地址";
@@ -158,9 +156,7 @@ function toUserMessage(error, context = "service") {
   if (/ssl|certificate|证书|tls/i.test(raw)) return "HTTPS 证书校验失败，请检查服务器证书与小程序域名配置";
   if (/refused|unreachable|ENOTFOUND|dns/i.test(raw)) return "服务器无法访问，请检查后端是否启动、地址和端口是否正确";
   if (code === "ETIMEDOUT" || code === "TIMEOUT" || /timeout|timed?\s*out|超时/i.test(raw)) {
-    return context === "device" || context === "video"
-      ? "智能购物设备响应超时，请检查设备连接"
-      : "网络连接超时，请稍后重试";
+    return "网络连接超时，请稍后重试";
   }
   if (statusCode >= 500 || /server\s+error|internal\s+error/i.test(raw)) {
     return "服务暂时不可用，请稍后重试";

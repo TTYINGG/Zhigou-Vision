@@ -76,16 +76,6 @@ def test_manual_task_order_payment_snapshot(env):
     assert result["task"]["requirements"][0]["paid_allocated_quantity"] == 2
 
 
-def start_device_round(env, task):
-    app, _, users = env
-    runtime = app.extensions["cart_runtime"]
-    runtime._active_user_id = users["user"]["user"]["id"]
-    runtime._device_bound = True
-    runtime._device_owner_session = hashlib.sha256(users["user"]["token"].encode()).hexdigest()
-    runtime.device["connected"] = True
-    r = post(env, f"tasks/{task['id']}/check-rounds", {"expected_task_revision": task["task_revision"], "mode": "device"})
-    assert r.status_code == 200, r.text
-    return runtime, r.json()["round"]
 
 
 def poll(env, round_id):
@@ -93,100 +83,14 @@ def poll(env, round_id):
     return c.get(f"/api/shopping/check-rounds/{round_id}/events", headers=headers(users)).json()
 
 
-def test_device_event_queues_without_auto_add_and_confirmation_is_once(env):
-    task, p = setup_task(env)
-    runtime, round_ = start_device_round(env, task)
-    for _ in range(2):
-        runtime.process_scan_event({"label": p["recognition_label"], "event_id": "scan-1"})
-    app, _, users = env
-    assert app.extensions["database"].get_cart(users["user"]["user"]["id"])["item_count"] == 0
-    events = poll(env, round_["id"])["events"]
-    assert len(events) == 1 and events[0]["confidence"] is None
-    payload = {"decision": "confirm", "product_id": p["id"], "quantity": 1, "expected_task_revision": 1,
-               "expected_cart_revision": 0, "idempotency_key": "confirm-1"}
-    first = post(env, f"check-events/{events[0]['id']}/decision", payload)
-    assert first.status_code == 200, first.text
-    second = post(env, f"check-events/{events[0]['id']}/decision", payload)
-    assert second.status_code == 200 and second.json()["cart"]["item_count"] == 1
-    runtime.process_scan_event({"label": p["recognition_label"], "event_id": "scan-2"})
-    assert len(poll(env, round_["id"])["events"]) == 2  # No physical identity deduplication.
 
 
-def test_closed_round_and_old_event_cannot_cross_into_new_round(env):
-    task, p = setup_task(env)
-    runtime, round_ = start_device_round(env, task)
-    event = {"label": p["recognition_label"], "event_id": "old-event"}
-    runtime.process_scan_event(event)
-    eid = poll(env, round_["id"])["events"][0]["id"]
-    post(env, f"check-rounds/{round_['id']}/close", {})
-    assert post(env, f"check-events/{eid}/decision", {"decision": "ignore", "quantity": 0,
-        "expected_task_revision": 1, "expected_cart_revision": 0, "idempotency_key": "ignore-old"}).status_code == 409
-    _, new_round = start_device_round(env, task)
-    runtime.process_scan_event(event)
-    assert poll(env, new_round["id"])["events"] == []
-    post(env, f"check-rounds/{round_['id']}/close", {})
-    assert poll(env, new_round["id"])["round"]["status"] == "active"
 
 
-def test_legacy_event_cannot_be_reconsumed_by_task_mode(env):
-    task, p = setup_task(env)
-    app, _, users = env
-    rt = app.extensions["cart_runtime"]
-    rt._active_user_id = task["user_id"]
-    rt._device_bound = True
-    rt._device_owner_session = hashlib.sha256(users["user"]["token"].encode()).hexdigest()
-    event = {"label": p["recognition_label"], "event_id": "legacy-consumed"}
-    rt.process_scan_event(event)
-    _, round_ = start_device_round(env, task)
-    rt.process_scan_event(event)
-    assert poll(env, round_["id"])["events"] == []
-    assert app.extensions["database"].get_cart(task["user_id"])["item_count"] == 1
 
 
-@pytest.mark.parametrize("reason", ["release", "disconnect", "restart", "logout", "backend"])
-def test_session_boundary_closes_old_round(env, reason):
-    task, p = setup_task(env)
-    runtime, round_ = start_device_round(env, task)
-    runtime.process_scan_event({"label": p["recognition_label"], "event_id": "one"})
-    app, c, users = env
-    if reason == "release":
-        c.post("/api/cart/device/release", headers=headers(users), json={})
-    elif reason == "disconnect":
-        runtime.update_device(connected=False)
-    elif reason == "restart":
-        heartbeat = {"uptime_ms": 100, "inference_ok": True, "camera_enabled": True, "qr_enabled": False}
-        runtime.process_heartbeat(heartbeat, "COM-test")
-        runtime.process_heartbeat({**heartbeat, "uptime_ms": 1}, "COM-test")
-    elif reason == "logout":
-        c.post("/api/auth/logout", headers=headers(users), json={})
-        with app.extensions["database"]._connect() as conn:
-            assert conn.execute("SELECT status FROM task_check_rounds WHERE id=?", (round_["id"],)).fetchone()[0] == "closed"
-        return
-    else:
-        create_app(app.extensions["database"].path)
-    result = poll(env, round_["id"])
-    assert result["round"]["status"] == "closed"
-    assert result["events"][0]["status"] == "expired"
 
 
-def test_device_restart_while_backend_offline_uses_persisted_uptime_epoch(env):
-    task, p = setup_task(env)
-    runtime, round_ = start_device_round(env, task)
-    heartbeat = {"uptime_ms": 1000, "inference_ok": True, "camera_enabled": True, "qr_enabled": False}
-    runtime.process_heartbeat(heartbeat, "COM-test")
-    event = {"label": p["recognition_label"], "event_id": "reused-id"}
-    runtime.process_scan_event(event)
-    app = create_app(env[0].extensions["database"].path)
-    again = app.extensions["cart_runtime"]
-    again.process_heartbeat({**heartbeat, "uptime_ms": 1}, "COM-test")
-    again._active_user_id = task["user_id"]
-    again._device_bound = True
-    again._device_owner_session = hashlib.sha256(env[2]["user"]["token"].encode()).hexdigest()
-    with TestClient(app) as c:
-        r = c.post(f"/api/shopping/tasks/{task['id']}/check-rounds", json={"expected_task_revision": 1, "mode": "device"}, headers=headers(env[2])).json()["round"]
-        again.process_scan_event(event)
-        events = c.get(f"/api/shopping/check-rounds/{r['id']}/events", headers=headers(env[2])).json()["events"]
-        assert len(events) == 1
 
 
 def test_task_restore_idempotency_and_ownership(env):
@@ -261,27 +165,6 @@ def test_checkout_link_failure_rolls_back_order_cart_and_versions(env):
     assert post(env, f"tasks/{task['id']}/checkout", payload).status_code == 201
 
 
-def test_decision_activity_failure_rolls_back_and_other_session_cannot_confirm(env):
-    task, p = setup_task(env)
-    runtime, round_ = start_device_round(env, task)
-    runtime.process_scan_event({"label": p["recognition_label"], "event_id": "txn"})
-    eid = poll(env, round_["id"])["events"][0]["id"]
-    payload = {"decision": "confirm", "quantity": 1, "product_id": p["id"], "expected_task_revision": 1,
-               "expected_cart_revision": 0, "idempotency_key": "txn-decision"}
-    db, client = env[0].extensions["database"], env[1]
-    other = db.authenticate_user("tasks_user", "password-12345")
-    assert client.post(f"/api/shopping/check-events/{eid}/decision", json=payload, headers={"X-User-Token": other["token"]}).json()["error_code"] == "DEVICE_BUSY"
-    with db._connect() as c:
-        c.execute("CREATE TRIGGER fail_activity BEFORE INSERT ON task_activity BEGIN SELECT RAISE(ABORT,'activity failed'); END")
-    with pytest.raises(sqlite3.IntegrityError, match="activity failed"):
-        post(env, f"check-events/{eid}/decision", payload)
-    assert db.get_cart(task["user_id"])["item_count"] == 0
-    assert poll(env, round_["id"])["events"][0]["status"] == "pending"
-    with db._connect() as c:
-        assert c.execute("SELECT COUNT(*) FROM task_idempotency WHERE scope LIKE 'decision:%'").fetchone()[0] == 0
-        c.execute("DROP TRIGGER fail_activity")
-    assert post(env, f"check-events/{eid}/decision", payload).status_code == 200
-    assert post(env, f"check-events/{eid}/decision", {**payload, "quantity": 2}).json()["error_code"] == "IDEMPOTENCY_CONFLICT"
 
 
 def test_plan_acceptance_changes_no_cart_and_catalog_revision_invalidates(env):
@@ -345,14 +228,6 @@ def test_every_legacy_cart_write_changes_revision(env, operation):
         assert app.extensions["shopping_tasks"].cart_revision(c, uid) > before
 
 
-def test_login_switch_closes_only_presented_session_round(env):
-    task, p = setup_task(env)
-    runtime, round_ = start_device_round(env, task)
-    runtime.process_scan_event({"label": p["recognition_label"], "event_id": "switch"})
-    app, client, users = env
-    client.post("/api/auth/login", headers=headers(users), json={"identifier": "tasks_merchant", "password": "password-12345"})
-    assert not runtime._device_bound
-    assert poll(env, round_["id"])["round"]["status"] == "closed"
 
 
 def test_invalid_session_round_is_closed_and_new_session_can_start_manual_round(env):
@@ -382,30 +257,6 @@ def test_migration_is_additive_and_restart_preserves_task_and_cart(env):
         assert result["requirements"][0]["confirmed_allocated_quantity"] == 2
 
 
-def test_merchant_multiple_sku_relations_profile_rules_and_auth(env):
-    task, p = setup_task(env)
-    app, c, users = env
-    new = c.post("/api/admin/products", headers=headers(users, "merchant"), json={"sku": "NEW-TASK-SKU", "recognition_label": "task-apple-sku",
-        "recognition_mode": "vision", "name": "另一规格苹果", "price_cents": 200, "stock_quantity": 10, "stock_warning": 1})
-    assert new.status_code == 201, new.text
-    pid = new.json()["product"]["id"]
-    binding = {"bindings": [{"class_label": p["recognition_label"], "active": True}]}
-    assert c.put(f"/api/admin/products/{pid}/recognition-bindings", headers=headers(users), json=binding).status_code == 403
-    assert config_put(c, f"/api/admin/products/{pid}/recognition-bindings", headers=headers(users, "merchant"), json=binding).status_code == 200
-    assert config_put(c, f"/api/admin/products/{pid}/recognition-bindings", headers=headers(users, "merchant"), json={"bindings": [{"class_label": "unknown-brand"}]}).status_code == 400
-    profile = {"profile": {"package_quantity": 2, "unit_code": "piece", "verified": True, "verification_source": "包装核对"}}
-    assert config_put(c, f"/api/admin/products/{pid}/purchase-profile", headers=headers(users, "merchant"), json=profile).status_code == 200
-    assert c.get(f"/api/admin/products/{pid}/purchase-profile", headers=headers(users, "merchant")).json()["profile"]["brand"] is None
-    substitutions = {"rules": [{"source_product_id": p["id"], "target_product_id": pid, "requirement_key": "fruit", "unit_code": "piece", "units_supplied": 2, "verified": True, "verification_source": "核实"}]}
-    assert config_put(c, "/api/admin/shopping/substitution-rules", headers=headers(users, "merchant"), json=substitutions).status_code == 200
-    runtime, round_ = start_device_round(env, task)
-    runtime.process_scan_event({"label": p["recognition_label"], "event_id": "multi"})
-    candidates = poll(env, round_["id"])["events"][0]["candidates"]
-    assert {x["product_id"] for x in candidates} == {p["id"], pid}
-    e = poll(env, round_["id"])["events"][0]
-    r = post(env, f"check-events/{e['id']}/decision", {"decision": "confirm", "product_id": pid, "quantity": 1,
-        "expected_task_revision": 1, "expected_cart_revision": 0, "idempotency_key": "new-sku"})
-    assert r.json()["cart"]["items"][0]["product_id"] == pid
 
 
 def test_verified_substitution_supplies_only_explicitly_authorized_target(env):
@@ -425,13 +276,6 @@ def test_verified_substitution_supplies_only_explicitly_authorized_target(env):
     assert task["requirements"][0]["confirmed_allocated_quantity"] == 2
 
 
-def test_removed_category_bindings_are_not_reseeded_on_restart(env):
-    task, p = setup_task(env)
-    app, c, users = env
-    config_put(c, f"/api/admin/products/{p['id']}/recognition-bindings", json={"bindings": []}, headers=headers(users, "merchant"))
-    again = create_app(app.extensions["database"].path)
-    with TestClient(again) as client:
-        assert client.get(f"/api/admin/products/{p['id']}/recognition-bindings", headers=headers(users, "merchant")).json()["bindings"] == []
 
 
 @pytest.mark.parametrize("outcome", ["paid", "cancelled"])

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { session, api, post, notify, getSessionContext, browserMediaUrl } from '@/shared/api';
+import { session, api, post, notify, getSessionContext } from '@/shared/api';
 import { taskCore, taskClient, taskRequest, taskStorage } from '@/shared/shopping-task';
 import { uuid } from '@/shared/uuid';
 import { useConfirm } from '@/shared/confirmation';
@@ -11,10 +11,10 @@ import PlanMap from '@/shared/components/PlanMap.vue';
 import StoreModel from '@/shared/components/StoreModel.vue';
 const route=useRoute(),router=useRouter(),ask=useConfirm(),work=createPageWork(getSessionContext);
 const s=reactive({}),tab=ref('task'),editing=ref(false),draft=reactive({purpose:'',people:'',budget:'',requirements:[],excluded_product_ids:[]});
-const picked=reactive({}),quantities=reactive({}),choices=reactive({}),eventQuantity=reactive({});
+const picked=reactive({});
 const manual=reactive({productId:'',quantity:1,reason:'用户手动确认或修正数量'}),start=reactive({floor_id:'',x:'',z:''});
-const floorId=ref(''),selectedShelf=ref(''),selectedLevel=ref(null),frame=ref(''),localError=ref('');
-let frameTimer;
+const floorId=ref(''),selectedShelf=ref(''),selectedLevel=ref(null),localError=ref('');
+
 const ctrl=taskCore.createController({client:taskClient,request:taskRequest,context:getSessionContext,identity:()=>session.user?.id,
   newId:uuid,storage:taskStorage,changed:value=>{Object.assign(s,value);}});
 Object.assign(s,ctrl.state);
@@ -22,6 +22,8 @@ const money=taskCore.money,solverLabel=taskCore.solverLabel,taskLabel=taskCore.t
 const active=computed(()=>s.task?.status==='active'),pending=computed(()=>s.round?.status==='active'?(s.events||[]).filter(e=>e.status==='pending'):[]);
 const blocked=computed(()=>s.busy||s.loading);
 const plan=computed(()=>s.plans?.find(p=>p.id===s.task?.accepted_plan_id)||s.task?.plan);
+const selectedManual=computed(()=>s.products?.find(p=>p.id===Number(manual.productId)));
+const selectedManualProfile=computed(()=>s.catalog?.products?.find(p=>p.product_id===Number(manual.productId))?.purchase_profile);
 const segments=computed(()=>{try{return taskCore.routeSegments(s.route);}catch(e){return [];}});
 const product=id=>s.products?.find(p=>p.id===id);
 const quantity=id=>s.cart?.items?.find(p=>p.product_id===id)?.quantity||0;
@@ -52,19 +54,13 @@ async function manualConfirm(){
   const ticket=work.capture();if(!await ask(`将${product(id)?.name||'所选商品'}购物车数量改为 ${q}？`,{title:'确认人工数量',danger:q===0}))return;
   if(work.current(ticket))await ctrl.cart(id,q,manual.reason);
 }
-async function decide(event,ignore=false){
-  const id=Number(choices[event.id]),q=Number(eventQuantity[event.id]??1);
-  if(!ignore&&(!id||!Number.isInteger(q)||q<1||q>10000)){localError.value='请主动选择候选 SKU 并确认整数数量';return;}
-  const ticket=work.capture();if(!await ask(ignore?'忽略这个类别事件？它不会改变购物车。':`确认实物为${product(id)?.name||event.candidates.find(c=>c.product_id===id)?.name||'所选商品'}，加入 ${q} 个销售单位？`,{title:ignore?'忽略事件':'确认 SKU 与数量'}))return;
-  if(work.current(ticket))await ctrl.decision(event,id,q,ignore);
-}
-async function beginRound(mode){const ticket=work.capture();if(!await ask(mode==='device'?'请主动清空镜头，再逐件放入。类别事件仍需你确认 SKU 和数量。':'开始全手动核验；不会生成视觉事件。',{title:'开始核验轮次'}))return;if(work.current(ticket))await ctrl.beginRound(mode);}
-async function closeRound(){const ticket=work.capture();if(!await ask('明确结束本轮？剩余待确认事件将失效，它们不代表已购买。',{title:'结束核验轮次'}))return;if(work.current(ticket))await ctrl.closeRound();}
-async function device(action){const ticket=work.capture();try{await work.write('device',()=>post('/cart/device/'+action),async()=>{await ctrl.refresh(s.task?.id);});}catch(e){if(work.current(ticket))notify(e.message,true);}}
+async function beginRound(){const ticket=work.capture();if(!await ask('开始本次商品核对？请逐项选择商品并确认购物车数量。',{title:'开始商品核对'}))return;if(work.current(ticket))await ctrl.beginRound('manual');}
+async function closeRound(){const ticket=work.capture();if(!await ask('明确结束本轮？剩余待确认事件将失效，它们不代表已购买。',{title:'结束商品核对'}))return;if(work.current(ticket))await ctrl.closeRound();}
+
 async function checkout(){
   const data=await ctrl.reconcile();if(!data)return;
   const r=data.reconciliation;
-  if(r.pending_event_count){localError.value='请先处理待确认事件，或明确结束核验轮次';return;}
+  if(r.pending_event_count){localError.value='请先处理待确认事件，或明确结束商品核对';return;}
   if(r.over_budget||r.stock_conflicts?.length||r.excluded_product_ids?.length){localError.value='请先处理预算、库存或排除冲突，再核对结算';return;}
   const ticket=work.capture();
   if(!await ask(r.complete?'已按最新购物车核对，确认创建待支付订单？':'仍有缺项，确认按当前购物车下单？支付后任务将保留具体缺项。',{title:r.complete?'任务结算':'缺项仍结算',confirmText:'确认创建订单',details:[{label:'当前金额',value:money(r.total_cents)}]}))return;
@@ -78,18 +74,12 @@ async function nextTask(remaining=false){
   else Object.assign(draft,{purpose:'',people:'',budget:'',requirements:[],excluded_product_ids:[]});editing.value=true;tab.value='task';
 }
 function locate(item){const p=product(item.product_id);if(!p?.map_shelf_id){localError.value='商品未配置位置，请使用货架清单';return;}floorId.value=p.map_floor_id;selectedShelf.value=p.map_shelf_id;selectedLevel.value=p.map_level;}
-async function camera(){
-  const ticket=work.capture();try{
-    await work.read('frame',()=>api('/state'),data=>{frame.value=data.device?.cart_binding==='mine'&&data.camera?.available&&!data.camera?.stale?browserMediaUrl(`/api/camera/frame?sequence=${data.camera.sequence}&t=${Date.now()}`):'';});
-  }catch{if(work.current(ticket))frame.value='';}
-  if(work.current(ticket))frameTimer=setTimeout(camera,3000);
-}
 watch(()=>s.layout,layout=>{if(layout){floorId.value=layout.floors?.[0]?.id||'';start.floor_id=floorId.value;}});
 watch(floorId,id=>{if(!s.layout?.shelves?.some(item=>item.id===selectedShelf.value&&item.floor_id===id)){selectedShelf.value='';selectedLevel.value=null;}});
 watch(tab,value=>{if(value==='diff'&&active.value&&!s.busy&&!s.loading)ctrl.reconcile();});
 watch(()=>route.query.taskId,()=>ctrl.refresh(Number(route.query.taskId)||undefined));
-onMounted(async()=>{await ctrl.refresh(Number(route.query.taskId)||undefined);await ctrl.history();camera();});
-onUnmounted(()=>{ctrl.stop();work.dispose();clearTimeout(frameTimer);});
+onMounted(async()=>{await ctrl.refresh(Number(route.query.taskId)||undefined);await ctrl.history();});
+onUnmounted(()=>{ctrl.stop();work.dispose();});
 </script>
 <template>
 <section v-if="s.task?.knowledge_context" class="panel"><h2>采购知识来源快照</h2><p>{{s.task.knowledge_context.scenario?.title}} · {{s.task.knowledge_context.purpose}}</p><article v-for="e in s.task.knowledge_context.evidence" :key="e.id"><b>{{e.title}}</b><p>{{e.text}}</p><small>{{e.source}}</small></article><p v-for="i in s.task.knowledge_context.omitted" :key="i.key">{{i.title}}：{{i.reason}}</p></section>
@@ -101,7 +91,7 @@ onUnmounted(()=>{ctrl.stop();work.dispose();clearTimeout(frameTimer);});
   <div v-for="item in s.pendingWrites" :key="item.operation" class="hint">上次提交的结果尚未确认。<button :disabled="blocked" @click="ctrl.retryPending(item.operation)">按原内容与幂等键重试确认结果</button></div>
   <div v-if="s.unintegrated" class="hint">未联调 · 当前为真实接口状态。<RouterLink to="/shop/catalog">手动浏览商品</RouterLink> · <RouterLink to="/shop/cart">原购物车</RouterLink></div>
   <p v-for="warning in s.warnings" :key="warning" class="hint">{{warning}}</p>
-  <div class="toolbar task-tabs" role="tablist" aria-label="采购任务步骤"><button v-for="[key,label] in [['task','需求确认'],['plans','方案比较'],['execute','执行与取货'],['check','固定终端核验'],['diff','差异与结算'],['result','结果与历史']]" :key="key" role="tab" :disabled="blocked" :aria-selected="tab===key" :class="{primary:tab===key}" @click="tab=key">{{label}}</button></div>
+  <div class="toolbar task-tabs" role="tablist" aria-label="采购任务步骤"><button v-for="[key,label] in [['task','需求确认'],['plans','方案比较'],['execute','执行与取货'],['check','商品核对'],['diff','差异与结算'],['result','结果与历史']]" :key="key" role="tab" :disabled="blocked" :aria-selected="tab===key" :class="{primary:tab===key}" @click="tab=key">{{label}}</button></div>
   <section v-if="tab==='task'" class="panel">
     <template v-if="!s.task||editing"><h2>{{active?'修改采购条件':'确认采购需求'}}</h2><form @submit.prevent="saveDraft">
       <div class="task-fields"><label>采购目的<input v-model="draft.purpose" required maxlength="300" aria-label="采购目的" placeholder="例如：为聚餐采购水果" /></label><label>人数建议<input v-model="draft.people" type="number" min="1" step="1" aria-label="人数建议" /></label><label>预算（元，可不设）<input v-model="draft.budget" inputmode="decimal" aria-label="采购预算" /></label></div>
@@ -120,9 +110,8 @@ onUnmounted(()=>{ctrl.stop();work.dispose();clearTimeout(frameTimer);});
     <div class="toolbar"><RouterLink to="/shop/catalog">目录手动选购 →</RouterLink><RouterLink to="/shop/cart">购物车与语音操作 →</RouterLink><button @click="ctrl.refresh(s.task.id)">重新获取任务差异</button></div>
     <template v-if="s.layout"><h3>选择起点后请求通行路线</h3><p v-if="s.layout.is_demo" class="hint">演示布局 · 非实测门店</p><div class="task-fields"><label>起点楼层<select v-model="start.floor_id" aria-label="起点楼层"><option v-for="f in s.layout.floors" :key="f.id" :value="f.id">{{f.name}}</option></select></label><label>起点 x（米）<input v-model="start.x" type="number" step="any" aria-label="起点 x" /></label><label>起点 z（米）<input v-model="start.z" type="number" step="any" aria-label="起点 z" /></label><button :disabled="blocked||!active" @click="requestRoute">确认起点并请求路线</button></div><label>显示楼层<select v-model="floorId" aria-label="路线显示楼层"><option v-for="f in s.layout.floors" :key="f.id" :value="f.id">{{f.name}}</option></select></label><p v-if="s.route">{{s.route.status==='available'?'服务器提供可通行路径':s.route.status==='partial'?'仅部分商品可达':'路线不可用，使用货架清单'}} · {{s.route.distance_m}} {{s.route.distance_unit}}</p><p v-for="warning in s.route?.warnings||[]" :key="warning" class="hint">{{warning}}</p><p v-if="s.route?.unreachable?.length" class="hint">存在不可达或未定位商品，无法绘制跨层缺失连接。</p><PlanMap :layout="s.layout" :floor-id="floorId" :selected="selectedShelf" :routes="segments" @select="selectedShelf=$event" @error="localError=$event" /><details><summary>立体货架与层数辅助</summary><StoreModel :layout="s.layout" :floor-id="floorId" :selected="selectedShelf" :level="selectedLevel" @select="selectedShelf=$event" /><p>陈列盒为程序示意，不表示真实 SKU 数量或容量。</p></details><div v-for="point in s.route?.pickup_points||[]" :key="point.product_id" class="toolbar"><span>{{product(point.product_id)?.name||'取货点'}} · {{point.floor_id}}</span><button :disabled="blocked" @click="start.floor_id=point.floor_id;start.x=point.x;start.z=point.z;requestRoute()">主动确认到达，以此为新起点</button></div></template><p v-else>地图不可用，可按上方区域和货架清单选购。</p>
   </section>
-  <section v-if="tab==='check'&&s.task" class="panel"><h2>固定终端核验</h2><p>将商品放在固定 K230 镜头前。设备只提供类别；品牌、规格、数量由你核对，重新入镜可能产生新事件。</p><div class="toolbar"><button :disabled="blocked" @click="device('bind')">连接现有设备</button><button :disabled="blocked" @click="device('release')">释放设备</button><button :disabled="blocked||!active||s.round?.status==='active'" @click="beginRound('device')">明确开始设备轮次</button><button :disabled="blocked||!active||s.round?.status==='active'" @click="beginRound('manual')">无设备，全手动轮次</button><button :disabled="blocked||s.round?.status!=='active'" @click="closeRound">明确结束本轮</button></div><p>{{s.round?.status==='active'?'本轮进行中':'当前没有进行中的轮次'}} · 待确认 {{pending.length}}</p><figure v-if="frame"><img class="recent-frame" :src="frame" alt="最近设备画面参考" @error="frame=''" /><figcaption>最近设备画面参考 · 不保证与触发事件对齐，不能证明品牌</figcaption></figure><p v-else class="hint">最近画面不可用，文字候选仍可核对。</p>
-    <article v-for="event in pending" :key="event.id" class="plan-card"><h3>类别：{{event.class_label}} · 收到于 {{event.received_at}}</h3><p>类别映射召回候选，不是视觉确认品牌。此事件是否是重复实物需要你判断。</p><div v-for="candidate in event.candidates" :key="candidate.product_id" class="task-product"><img :src="productImage(product(candidate.product_id)||{id:candidate.product_id})" :alt="candidate.name" @error="$event.target.src=fallbackImage" /><label><input v-model.number="choices[event.id]" type="radio" :name="`candidate-${event.id}`" :value="candidate.product_id" :disabled="candidate.excluded" />{{candidate.name}} · {{money(candidate.price_cents)}} · 库存快照 {{candidate.stock_quantity}}<small>当时资料（{{candidate.snapshot_at||event.received_at}}）：{{taskCore.profileText(candidate.purchase_profile)}}。{{candidate.excluded?'用户已排除此商品':''}}</small><small>{{candidate.identity_notice||'类别与业务匹配不能确证品牌规格，须人工核对'}}</small><small v-for="m in candidate.match_explanations||[]" :key="m.requirement_key">符合需求 {{m.title}}：每销售单位供给 {{m.units_supplied}} {{m.unit_code}} · 来源 {{m.verification_source}} · {{m.locked?'用户锁定':m.preferred?'用户偏好':'业务匹配'}}</small></label></div><p v-if="!event.candidates.length">此类别没有候选，可忽略后从目录手动确认 SKU。</p><div class="toolbar"><label>确认销售数量<input v-model.number="eventQuantity[event.id]" type="number" min="1" max="10000" step="1" placeholder="默认建议 1，请确认" :aria-label="`${event.class_label}确认数量`" /></label><button class="primary" :disabled="blocked||!choices[event.id]" @click="decide(event)">确认所选 SKU 入车</button><button :disabled="blocked" @click="decide(event,true)">忽略此事件</button></div></article>
-    <h3>核验轮次历史</h3><button :disabled="blocked" @click="ctrl.rounds()">读取轮次历史</button><article v-for="r in s.rounds" :key="r.id"><p>{{r.status==='active'?'进行中':'已结束'}} · {{r.mode==='manual'?'全手动轮次':'设备轮次'}} · {{r.started_at}} · {{r.close_reason}}</p><button :disabled="blocked" @click="ctrl.selectRound(r.id)">恢复本轮记录</button></article><button v-if="s.roundsCursor" @click="ctrl.rounds(true)">更多轮次</button><h3>人工纠错与数量修正</h3><div class="task-fields"><label>实际 SKU<select v-model="manual.productId" aria-label="人工确认商品"><option value="">请选择</option><option v-for="p in s.products" :key="p.id" :value="p.id">{{p.name}}</option></select></label><label>购物车绝对销售数量<input v-model.number="manual.quantity" type="number" min="0" max="10000" step="1" aria-label="人工确认数量" /></label><label>修正原因<input v-model="manual.reason" aria-label="人工修正原因" /></label><button :disabled="blocked||!active" @click="manualConfirm">确认后写入数量</button></div><p>填 0 表示移除。人工更换 SKU 时分别确认原 SKU 数量与新 SKU 数量，来源将由服务器记录。</p>
+  <section v-if="tab==='check'&&s.task" class="panel"><h2>商品核对</h2><p>按目录中的图片、SKU 与规格确认商品，输入购物车最终销售数量。用户已取标记不会自动加购。</p><div class="toolbar"><button :disabled="blocked||!active||s.round?.status==='active'" @click="beginRound()">开始本次核对</button><button :disabled="blocked||s.round?.status!=='active'" @click="closeRound">结束本次核对</button></div><p>{{s.round?.status==='active'?'本次核对进行中':'当前没有进行中的核对'}}</p>
+<div><h3>商品核对历史</h3><button :disabled="blocked" @click="ctrl.rounds()">读取核对历史</button><article v-for="r in s.rounds" :key="r.id"><p>{{r.status==='active'?'进行中':'已结束'}} · {{r.mode==='manual'?'人工核对':'历史来源'}} · {{r.started_at}} · {{r.close_reason}}</p><button :disabled="blocked" @click="ctrl.selectRound(r.id)">恢复本轮记录</button></article><button v-if="s.roundsCursor" @click="ctrl.rounds(true)">更多历史</button></div><h3>选择商品与修正数量</h3><article v-if="selectedManual" class="task-product"><img :src="productImage(selectedManual)" :alt="selectedManual.name" @error="$event.target.src=fallbackImage" /><div><b>{{selectedManual.name}} · {{selectedManual.sku}}</b><p>{{money(selectedManual.price_cents)}} / {{selectedManual.unit||'销售单位待核实'}}</p><p>{{taskCore.profileText(selectedManualProfile)}}</p></div></article><div class="task-fields"><label>实际 SKU<select v-model="manual.productId" aria-label="人工确认商品"><option value="">请选择</option><option v-for="p in s.products" :key="p.id" :value="p.id">{{p.name}} · {{p.sku}}</option></select></label><label>购物车最终销售数量<input v-model.number="manual.quantity" type="number" min="0" max="10000" step="1" aria-label="人工确认数量" /></label><label>修正原因<input v-model="manual.reason" aria-label="人工修正原因" /></label><button :disabled="blocked||!active" @click="manualConfirm">确认后写入数量</button></div><p>填 0 表示移除。人工更换 SKU 时分别确认原 SKU 数量与新 SKU 数量，来源将由服务器记录。</p>
     <details><summary>已处理类别记录</summary><p v-for="event in s.events?.filter(e=>e.status!=='pending')||[]" :key="event.id">{{event.class_label}} · {{taskCore.sourceLabel(event.source)}} · {{event.status==='confirmed'?'用户已确认':event.status==='ignored'?'用户已忽略':'轮次结束后失效'}} · {{event.received_at}}</p><button v-if="s.round" @click="ctrl.roundHistory()">读取更多本轮来源记录</button></details>
   </section>
   <section v-if="tab==='diff'&&s.task" class="panel"><h2>动态差异与任务结算</h2><p>目录、语音或另一端改车后，重新读取服务器核对。这里不会自动删除商品。</p><div class="toolbar"><button :disabled="blocked||!active" @click="ctrl.reconcile">获取最新核对</button><button class="primary" :disabled="blocked||!active" @click="checkout">结算前重新核对并确认下单</button></div><template v-if="s.reconciliation"><h3>当前金额 {{money(s.reconciliation.total_cents)}}</h3><p>{{s.reconciliation.complete?'当前必需需求已覆盖':'仍有采购缺项'}} · {{solverLabel(s.reconciliation.solver_status)}}</p><p v-for="r in s.reconciliation.requirements" :key="r.key">{{s.task.requirements.find(q=>q.key===r.key)?.title||'需求'}}：要求 {{r.required_quantity}}，覆盖 {{r.covered_quantity}}，缺少 {{r.missing_quantity}}。</p><p v-for="(detail,index) in taskCore.reconciliationDetails(s.reconciliation)" :key="index">{{detail}}</p><p v-if="s.reconciliation.over_budget" class="error-message">当前超预算，请修改预算或确认调整商品后重新核对。</p><p v-if="s.reconciliation.pending_event_count" class="error-message">还有 {{s.reconciliation.pending_event_count}} 个待确认事件。</p><p v-for="extra in s.reconciliation.extras" :key="extra.product_id">计划外或未分配：{{product(extra.product_id)?.name||'商品'}} × {{extra.quantity}} 个销售单位。</p><p v-if="s.reconciliation.excluded_product_ids?.length">排除冲突：{{names(s.reconciliation.excluded_product_ids)}}</p><p v-for="c in s.reconciliation.stock_conflicts||[]" :key="c.product_id">{{product(c.product_id)?.name||'商品'}}：{{c.reason}}，请调整并重新核对。</p></template><p>未分配的销售数量可供其他用途；请对照采购目标判断是否调整。</p><button :disabled="!active||blocked" @click="tab='check'">确认修改购物车数量 →</button><button :disabled="!active||blocked" @click="editTask">确认修改需求或预算 →</button><details><summary>变更来源与纠错记录</summary><p v-for="(a,index) in s.task.activities||[]" :key="index">{{typeof a==='string'?a:a.summary||'历史记录未提供可读说明'}} · {{a.created_at}}</p></details></section>

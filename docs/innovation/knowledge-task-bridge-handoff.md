@@ -1,5 +1,7 @@
 # 知识库到智购任务助手：实施与验收交接
 
+2026-10-14：本文件保留历史交付记录。当前3.0纯软件版已退役硬件能力，现行接口与部署见 [纯软件契约](software-edition-api-contract.md) 和 [最新交接](software-edition-handoff.md)。
+
 2026-10-13 增量：语义错例、18 个默认场景、文档引用/CAS、一致性诊断、服务器草稿发现/保存/历史/归档与固定质量回归见 [最新交接](2026-10-13-knowledge-quality-handoff.md)，新增契约为 bridge 1.1.0。下文保留上一轮的实际验证记录，其中“无历史分页”限制已在本轮解决。
 
 本轮将“采购目的 → 可恢复草稿 → 用户确认数量与核实单位 → 原任务助手”实现为双端业务流程。接口版本保持 `api_version=1.0.2`，新增 `bridge_version=1.0.0`，具体字段、示例、错误与幂等语义见 [API 契约](knowledge-task-bridge-api-contract.md)。所有代码在用户指定的当前 checkout/main 中完成；原有三个未跟踪设计/双账号 Prompt 文件未纳入提交。

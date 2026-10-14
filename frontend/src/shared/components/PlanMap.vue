@@ -37,7 +37,7 @@ watch(()=>[props.layout,props.floorId,props.selected,props.routes],update,{deep:
   <div class="plan-map">
     <canvas ref="canvas" aria-label="门店二维平面图，可拖动旋转，路线保持门店坐标" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="drag=null" @wheel.prevent="model.zoomBy($event.deltaY<0?1.1:1/1.1)" />
     <div class="toolbar"><button @click="model.orbit(-30)" aria-label="向左旋转平面图">↶</button><button @click="model.orbit(30)" aria-label="向右旋转平面图">↷</button><button @click="model.zoomBy(1.18)" aria-label="放大平面图">＋</button><button @click="model.zoomBy(1/1.18)" aria-label="缩小平面图">－</button><button @click="model.reset()">重置平面图</button></div>
-    <p class="muted">起点与到达需主动确认；设备画面不会更新店内位置。</p>
+    <p class="muted">起点与到达需主动确认；地图不会自动追踪店内位置。</p>
   </div>
 </template>
 <style scoped>canvas{display:block;width:100%;height:440px;touch-action:none}.toolbar{justify-content:center}p{font-size:12px}@media(max-width:650px){canvas{height:330px}}</style>

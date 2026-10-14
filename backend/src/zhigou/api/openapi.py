@@ -40,8 +40,6 @@ EXAMPLES = {
     },
     "/api/admin/products": {
         "sku": "SKU-NEW",
-        "recognition_label": "new-label",
-        "recognition_mode": "vision",
         "name": "新商品",
         "price_cents": 500,
         "stock_quantity": 20,
@@ -58,7 +56,6 @@ EXAMPLES = {
         "change_quantity": 10,
         "reason": "手动补货",
     },
-    "/api/video/control": {"command": "START"},
 }
 
 

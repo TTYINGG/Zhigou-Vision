@@ -40,10 +40,6 @@ for (const role of ["user", "merchant", "admin"])
         await expect(page.locator('.error-message')).toContainText('未联调');
       } else await expect(page.locator(".error-message")).toHaveCount(0);
     }
-    if (role !== "user") {
-      await page.goto("/manage/device");
-      await expect(page.getByAltText("智能购物车设备示意图")).toBeVisible();
-    }
     await page.goto(
       role === "user"
         ? "/system/users"
@@ -59,50 +55,6 @@ for (const role of ["user", "merchant", "admin"])
     expect(errors).toEqual([]);
   });
 
-test("shopping cart shows USB preview only for the account holding the device", async ({ page }) => {
-  await login(page, "user");
-  let binding = "mine";
-  await page.route("**/api/state", (route) => route.fulfill({ json: {
-    device: { connected: true, port: "COM5", cart_binding: binding },
-    camera: { available: true, stale: false, sequence: 7 },
-    video: { available: false, connected: false, stage: "disconnected" },
-    cart: { items: [], item_count: 0, total_cents: 0 },
-  } }));
-  await page.route("**/api/camera/frame*", (route) => route.fulfill({
-    contentType: "image/webp",
-    body: readFileSync(fileURLToPath(new URL("../public/images/products/product_1.webp", import.meta.url))),
-  }));
-  await page.goto("/shop/cart");
-  const preview = page.getByAltText("购物车设备画面");
-  await expect(preview).toBeVisible();
-  await expect.poll(() => preview.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
-  binding = "busy";
-  await page.reload();
-  await expect(preview).toHaveCount(0);
-  await expect(page.getByText("设备正在其他端使用")).toBeVisible();
-});
-
-test("device monitor switches from stale WiFi frame to live USB frame", async ({ page }) => {
-  await login(page, "merchant");
-  await page.route("**/api/admin/device", (route) => route.fulfill({ json: {
-    terminal: { online: true }, video: { available: true, connected: false, stale: true, stage: "disconnected" },
-    performance: {}, controls: { target_fps_values: [10, 11, 12] }, alerts: [],
-  } }));
-  await page.route("**/api/state", (route) => route.fulfill({ json: {
-    device: { connected: true, cart_binding: "unbound" },
-    server: { serial_reader: { enabled: true, active_port: "COM5" } },
-    camera: { available: true, stale: false, sequence: 7 },
-  } }));
-  await page.route("**/api/camera/frame*", (route) => route.fulfill({
-    contentType: "image/webp",
-    body: readFileSync(fileURLToPath(new URL("../public/images/products/product_1.webp", import.meta.url))),
-  }));
-  await page.goto("/manage/device");
-  const preview = page.getByAltText("设备实时画面");
-  await expect(preview).toBeVisible();
-  await expect(preview).toHaveAttribute("src", /\/api\/camera\/frame/);
-  await expect.poll(() => preview.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
-});
 test("customer catalog → cart → checkout → payment → points, plus order ownership", async ({
   page,
 }) => {
@@ -118,7 +70,7 @@ test("customer catalog → cart → checkout → payment → points, plus order 
   await expect(page.getByRole("status")).toHaveText("已加入购物车");
   await page.getByRole("link", { name: "前往购物车" }).click();
   await expect(page.locator(".cart-item").first()).toContainText("移除");
-  const left = await page.locator(".device-column").boundingBox();
+  const left = await page.locator(".assistant-column").boundingBox();
   const middle = await page.locator(".cart-column").boundingBox();
   const right = await page.locator(".catalog-column").boundingBox();
   expect(left.x + left.width).toBeLessThan(middle.x);
@@ -198,7 +150,6 @@ test("merchant can place a product on a shelf and upload an optional picture", a
   const sku = `e2e-media-${Date.now()}`;
   await page.getByLabel("商品名称").fill("测试商品图");
   await page.getByLabel("SKU 编码").fill(sku);
-  await page.getByLabel("识别标签").fill(sku);
   await page.getByLabel("价格（分）").fill("500");
   await page.getByLabel("地图货架").selectOption({ index: 1 });
   await page.locator('input[type="file"]').setInputFiles({
@@ -402,34 +353,4 @@ test("mobile navigation and page search are usable", async ({ page }) => {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBeTruthy();
-});
-
-
-test("shopping cart uses live WiFi status, keeps its stream open and falls back to USB", async ({ page }) => {
-  await login(page, "user");
-  let wifi = true, busy = false, streamRequests = 0;
-  await page.route("**/api/state", route => route.fulfill({ json: {
-    device: { connected: true, cart_binding: busy ? "busy" : "mine" },
-    camera: { available: true, stale: false, sequence: 7 },
-    // /state provides configuration, not receiver status.
-    video: { transport: "wifi", stream: "/api/video/stream", fallback: "/api/camera/frame" },
-    cart: { items: [], item_count: 0, total_cents: 0 },
-  } }));
-  await page.route("**/api/video/status", route => route.fulfill({ json: {
-    connected: wifi, available: true, stale: !wifi, stage: wifi ? "streaming" : "disconnected", sequence: 42,
-  } }));
-  const body = readFileSync(fileURLToPath(new URL("../public/images/products/product_1.webp", import.meta.url)));
-  await page.route("**/api/video/stream*", route => { streamRequests++; return route.fulfill({ contentType: "image/webp", body }); });
-  await page.route("**/api/camera/frame*", route => route.fulfill({ contentType: "image/webp", body }));
-  await page.goto("/shop/cart");
-  const preview = page.getByAltText("购物车设备画面");
-  await expect(preview).toHaveAttribute("src", /\/api\/video\/stream/);
-  await expect.poll(() => preview.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
-  await page.waitForResponse(response => response.url().endsWith("/api/state"));
-  expect(streamRequests).toBe(1);
-  wifi = false;
-  await expect(preview).toHaveAttribute("src", /\/api\/camera\/frame/, { timeout: 10000 });
-  busy = true;
-  await expect(preview).toHaveCount(0, { timeout: 10000 });
-  await expect(page.getByText("设备正在其他端使用")).toBeVisible();
 });

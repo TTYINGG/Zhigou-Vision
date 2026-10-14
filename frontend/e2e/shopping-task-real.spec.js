@@ -48,7 +48,7 @@ async function create(page,fixture){
   await expect(page.getByRole('button',{name:'当前已接受'})).toBeDisabled();
 }
 async function quantity(page,fixture,value){
-  await page.getByRole('tab',{name:'固定终端核验',exact:true}).click();
+  await page.getByRole('tab',{name:'商品核对',exact:true}).click();
   await page.getByLabel('人工确认商品').selectOption(String(fixture.product.id));
   await page.getByLabel('人工确认数量').fill(String(value));
   await page.getByRole('button',{name:'确认后写入数量'}).click();
@@ -78,50 +78,6 @@ function tokenTransport(request,token){
     return body;
   };
 }
-async function serialController(request){
-  const fixture=await prepare(request),transport=tokenTransport(request,fixture.customer.token),client=core.createClient(transport),saved=new Map();
-  const admin=await (await request.post('/api/auth/login',{data:{identifier:'e2e_admin',password:'e2e-password-123'}})).json();
-  await client.create({idempotency_key:randomUUID(),purpose:'合成串口输入的真实API回归',requirements:[{key:fixture.key,title:'联调水果',unit_code:'piece',required_quantity:3,mandatory:true,accepted_product_ids:[fixture.product.id],preferred_product_ids:[],locked_product_id:null}],budget_cents:null,excluded_product_ids:[]});
-  const controller=core.createController({client,request:transport,context:()=>fixture.username,identity:()=>fixture.customer.user.id,newId:randomUUID,storage:{get:k=>saved.get(k),set:(k,v)=>saved.set(k,v),remove:k=>saved.delete(k)},changed:()=>{}});
-  await controller.refresh();
-  const inject=async(label)=>{
-    const response=await request.post('/api/__e2e/serial-fixture',{headers:{'X-User-Token':admin.token,'X-Fixture-User-Token':fixture.customer.token},data:label?{label,event_id:randomUUID()}:{}});
-    const body=await response.json();expect(response.ok(),JSON.stringify(body)).toBe(true);expect(body.source).toContain('synthetic serial fixture');
-  };
-  await inject();await controller.beginRound('device');expect(controller.state.error).toBe('');
-  await inject(fixture.product.recognition_label);await controller.refresh();
-  expect(controller.state.events).toHaveLength(1);expect(controller.state.events[0].source).toBe('serial');
-  const cleanup=async()=>{controller.stop();await request.post('/api/cart/device/release',{headers:{'X-User-Token':fixture.customer.token},data:{}});};
-  return {fixture,client,controller,inject,cleanup};
-}
-
-test('REAL API + SYNTHETIC SERIAL: confirm and ignore succeed without retaining write intents',async({request})=>{
-  const {fixture,client,controller,inject,cleanup}=await serialController(request);
-  try{
-    await controller.decision(controller.state.events[0],fixture.product.id,1);
-    expect(controller.state.error).toBe('');expect(controller.state.pendingWrites).toHaveLength(0);expect(controller.state.events[0].status).toBe('confirmed');
-    await inject(fixture.product.recognition_label);await controller.refresh();
-    const pending=controller.state.events.find(e=>e.status==='pending');expect(pending).toBeTruthy();
-    await controller.decision(pending,null,0,true);
-    expect(controller.state.error).toBe('');expect(controller.state.pendingWrites).toHaveLength(0);expect(controller.state.events.find(e=>e.id===pending.id).status).toBe('ignored');
-    expect((await client.detail(controller.state.task.id)).task.cart_revision).toBe(1);
-  }finally{await cleanup();}
-});
-
-test('REAL API + SYNTHETIC SERIAL: closing expires pending events and restores accurate source without error',async({request})=>{
-  const {controller,cleanup}=await serialController(request);
-  try{
-    await controller.closeRound();expect(controller.state.error).toBe('');expect(controller.state.round.status).toBe('closed');
-    expect(controller.state.events).toHaveLength(1);expect(controller.state.events[0].status).toBe('expired');expect(controller.state.events[0].source).toBe('serial');
-  }finally{await cleanup();}
-});
-
-test('REAL API + SYNTHETIC SERIAL: legacy ID event pagination remains readable',async({request})=>{
-  const {client,controller,cleanup}=await serialController(request);
-  try{const data=await client.events(controller.state.round.id,0);expect(data.events[0].source).toBe('serial');expect(data.next_cursor).toBe(data.events[0].id);}
-  finally{await cleanup();}
-});
-
 for(const type of ['supply','substitution','navigation'])test(`REAL BACKEND: unverified ${type} with null source saves and reloads through client`,async({request})=>{
   const fixture=await prepare(request),client=core.createClient(tokenTransport(request,fixture.merchant.token));
   let payload,current,put,get;
@@ -154,9 +110,9 @@ test('REAL BACKEND v1.0.2: directory selects units, editing suggests without acc
   await expect(page.getByText('库存输入时间：',{exact:false}).first()).toBeVisible();await expect(page.getByText('旧方案已失效，请核对新建议并主动接受',{exact:false})).toBeVisible();
   await expect(page.getByRole('button',{name:'接受此方案（不会自动入车）'}).first()).toBeEnabled();
   const state=await (await request.get('/api/state',{headers:{'X-User-Token':fixture.customer.token}})).json();expect(state.cart.items).toHaveLength(0);
-  await page.getByRole('tab',{name:'固定终端核验',exact:true}).click();await page.getByRole('button',{name:'无设备，全手动轮次'}).click();await page.getByRole('button',{name:'确认继续',exact:true}).click();
-  await page.getByRole('button',{name:'明确结束本轮'}).click();await page.getByRole('button',{name:'确认继续',exact:true}).click();
-  await page.reload();await page.getByRole('tab',{name:'固定终端核验',exact:true}).click();await page.getByRole('button',{name:'恢复本轮记录'}).first().click();await expect(page.getByText('已结束 · 全手动轮次',{exact:false})).toBeVisible();
+  await page.getByRole('tab',{name:'商品核对',exact:true}).click();await page.getByRole('button',{name:'开始本次核对'}).click();await page.getByRole('button',{name:'确认继续',exact:true}).click();
+  await page.getByRole('button',{name:'结束本次核对'}).click();await page.getByRole('button',{name:'确认继续',exact:true}).click();
+  await page.reload();await page.getByRole('tab',{name:'商品核对',exact:true}).click();await page.getByRole('button',{name:'恢复本轮记录'}).first().click();await expect(page.getByText('已结束 · 人工核对',{exact:false})).toBeVisible();
 });
 
 test('REAL BACKEND v1.0.2: old configuration save is refused and draft survives',async({page,request})=>{
@@ -234,11 +190,11 @@ test('REAL BACKEND: partial acknowledgement and demo payment preserve the actual
 
 test('REAL BACKEND: manual round closes and cancelled order resumes task without restoring cart',async({page,request})=>{
   const fixture=await prepare(request);await login(page,fixture.username);await create(page,fixture);
-  await page.getByRole('tab',{name:'固定终端核验',exact:true}).click();
-  await page.getByRole('button',{name:'无设备，全手动轮次'}).click();await page.getByRole('button',{name:'确认继续',exact:true}).click();
-  await expect(page.getByText('本轮进行中 · 待确认 0')).toBeVisible();
-  await page.getByRole('button',{name:'明确结束本轮'}).click();await page.getByRole('button',{name:'确认继续',exact:true}).click();
-  await expect(page.getByText('当前没有进行中的轮次 · 待确认 0')).toBeVisible();
+  await page.getByRole('tab',{name:'商品核对',exact:true}).click();
+  await page.getByRole('button',{name:'开始本次核对'}).click();await page.getByRole('button',{name:'确认继续',exact:true}).click();
+  await expect(page.getByText('本次核对进行中')).toBeVisible();
+  await page.getByRole('button',{name:'结束本次核对'}).click();await page.getByRole('button',{name:'确认继续',exact:true}).click();
+  await expect(page.getByText('当前没有进行中的核对')).toBeVisible();
   await quantity(page,fixture,1);await checkout(page);
   await page.getByRole('button',{name:'取消订单',exact:true}).click();await page.getByRole('button',{name:'确认取消订单',exact:true}).click();
   await expect(page.getByRole('heading',{name:'订单已取消'})).toBeVisible();

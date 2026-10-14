@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { ArrowUpRight, ShoppingBag, ScanLine } from "lucide-vue-next";
+import { ArrowUpRight, ShoppingBag, ListChecks } from "lucide-vue-next";
 import { api, session, money } from "@/shared/api";
 import { pagesFor, homeFor } from "@/app/navigation";
 import { useRoute } from "vue-router";
@@ -109,7 +109,7 @@ const metrics = computed(() =>
       /></RouterLink>
     </div>
     <div class="welcome-art">
-      <ScanLine :size="100" :stroke-width="1" /><ShoppingBag :size="40" />
+      <ListChecks :size="100" :stroke-width="1" /><ShoppingBag :size="40" />
     </div>
   </section>
   <p v-if="error" class="error-message">

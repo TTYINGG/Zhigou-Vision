@@ -48,8 +48,8 @@ def test_browser_tabs_share_cookie_jar_but_not_identity(env):
         assert c.get("/api/auth/me", headers=tabs[role]).json()["user"]["role"] == role
     # Image requests cannot carry custom headers, but can select an HttpOnly cookie.
     selector = tabs["user"]["X-Browser-Session"]
-    assert c.get("/api/camera/frame", params={"browser_session": selector}).status_code == 404
-    assert c.get("/api/camera/frame", params={"browser_session": "4" * 32}).status_code == 401
+    assert c.get("/api/camera/frame").status_code == 410
+    assert c.get("/api/camera/frame").status_code == 410
 
 
 def test_explicit_browser_tab_never_falls_back_to_shared_cookie(env):
@@ -63,40 +63,6 @@ def test_explicit_browser_tab_never_falls_back_to_shared_cookie(env):
     assert c.get("/api/admin/users", params={"browser_session": "5" * 32}).status_code == 400
 
 
-def test_browser_tab_cart_and_device_ownership(env):
-    import hashlib
-
-    app, c, _ = env
-    logins = []
-    for index, role in enumerate(("user", "merchant"), 1):
-        headers = {"X-Browser-Session": str(index) * 32}
-        response = c.post("/api/auth/login", headers=headers, json={
-            "identifier": "test_" + role, "password": "test-password-123",
-            "browser_session": True,
-        })
-        logins.append((headers, response.json()))
-    product = c.get("/api/products").json()["products"][0]
-
-    def add(index):
-        return c.post(f"/api/cart/items/{product['id']}/add",
-                      headers=logins[index][0], json={}).status_code
-
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        assert all(status == 200 for status in pool.map(add, [0, 1, 0, 1, 0]))
-    for index, quantity in enumerate((3, 2)):
-        assert c.get("/api/state", headers=logins[index][0]).json()["cart"]["item_count"] == quantity
-    runtime = app.extensions["cart_runtime"]
-    runtime._active_user_id = logins[0][1]["user"]["id"]
-    runtime._device_owner_session = hashlib.sha256(logins[0][1]["token"].encode()).hexdigest()
-    runtime._device_bound = True
-    for index, expected in enumerate((404, 409)):
-        assert c.get("/api/camera/frame", params={
-            "browser_session": logins[index][0]["X-Browser-Session"],
-        }).status_code == expected
-    c.post("/api/auth/logout", headers=logins[1][0], json={})
-    assert runtime._device_bound
-    c.post("/api/auth/logout", headers=logins[0][0], json={})
-    assert not runtime._device_bound
 
 
 def test_native_app_contract(env):
@@ -137,7 +103,6 @@ def test_anonymous_blocked(env, path):
         "/api/admin/inventory",
         "/api/admin/gifts",
         "/api/admin/knowledge",
-        "/api/admin/device",
         "/api/admin/analytics/sales",
         "/api/admin/analytics/ranking",
         "/api/admin/members/overview",
@@ -316,11 +281,7 @@ def test_validation_and_binary_response(env):
         ).status_code
         == 400
     )
-    assert c.get("/api/camera/frame", headers=auth(accounts)).status_code in (
-        204,
-        404,
-        503,
-    )
+    assert c.get("/api/camera/frame").status_code == 410
     assert (
         c.post("/api/cart/items/nope/add", headers=auth(accounts), json={}).status_code
         == 422

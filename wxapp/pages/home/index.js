@@ -50,8 +50,8 @@ Page(sessionPage.withSession({
     points: 0,
     products: [],
     mutationBusy: false,
-    deviceOnline: false,
-    deviceText: "识别终端连接中",
+    serviceOnline: false,
+    serviceText: "正在连接门店服务",
     cart: { item_count: 0, total_display: "¥0.00", items: [] },
     cartPoints: "结算后获得积分",
   },
@@ -83,8 +83,8 @@ Page(sessionPage.withSession({
         avatarText: "会",
         greeting: "欢迎来到智能购物",
         points: 0,
-        deviceOnline: false,
-        deviceText: "尚未连接门店服务器",
+        serviceOnline: false,
+        serviceText: "尚未连接门店服务器",
         cart: { item_count: 0, total_display: "¥0.00", items: [] },
         cartPoints: "结算后获得积分",
       });
@@ -98,7 +98,7 @@ Page(sessionPage.withSession({
       : Promise.resolve(null);
     return Promise.all([stateRequest, productsRequest, memberRequest])
       .then(([state, productPayload, summary]) => {if (!api.isSessionCurrent(session)) return;
-        const device = (state && state.device) || {};
+
         const cart = (state && state.cart) || { item_count: 0, total_display: "¥0.00", items: [] };
         const user = summary && summary.user ? summary.user : null;
         const availableProducts = (productPayload && Array.isArray(productPayload.products)
@@ -119,8 +119,8 @@ Page(sessionPage.withSession({
           products,
           cart,
           cartPoints: itemCount ? `预计获得 ${Math.max(1, Math.floor((totalCents + 500) / 1000))} 积分` : "结算后获得积分",
-          deviceOnline: Boolean(device.connected || device.responsive),
-          deviceText: device.connected || device.responsive ? "智能识别已连接" : "识别终端暂时离线",
+          serviceOnline: true,
+          serviceText: "门店服务已连接",
           loading: false,
         });
       })

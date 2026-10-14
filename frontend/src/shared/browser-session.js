@@ -24,7 +24,7 @@ export function browserSessionHeaders() {
 export function browserMediaUrl(path) {
   if (!selector) throw new Error("标签页会话尚未就绪");
   const url = new URL(path, window.location.origin);
-  if (url.origin !== window.location.origin) throw new Error("设备画面必须来自本站");
+  if (url.origin !== window.location.origin) throw new Error("媒体资源必须来自本站");
   url.searchParams.set("browser_session", selector);
   return url.pathname + url.search;
 }

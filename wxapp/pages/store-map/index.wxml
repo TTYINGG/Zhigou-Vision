@@ -11,7 +11,7 @@
     <text class="note">{{view==='3d'?'青蓝色：目标货架 · 金黄色：商品所在层':'青蓝色：目标货架；通行路线尚未联调'}}</text>
     <canvas type="2d" id="store-model" class="model-canvas" bindtouchstart="touchStart" catchtouchmove="touchMove" bindtouchend="touchEnd" bindtouchcancel="touchCancel"></canvas>
     <view class="controls"><button size="mini" bindtap="rotateLeft">↶</button><button size="mini" bindtap="rotateRight">↷</button><button size="mini" bindtap="zoomIn">＋</button><button size="mini" bindtap="zoomOut">−</button><button size="mini" bindtap="resetView">重置</button></view>
-    <text class="note">层数从下往上计算，包装形状为示意，不表示真实库存数量。起点与到达需主动确认，设备画面不会更新店内位置。</text>
+    <text class="note">层数从下往上计算，包装形状为示意，不表示真实库存数量。起点与到达需主动确认，地图不会自动追踪店内位置。</text>
   </view>
   <text wx:if="{{loading}}" class="intro">正在加载超市模型…</text>
   <view wx:if="{{error}}" class="error"><text>{{error}}</text><button wx:if="{{!loading}}" size="mini" bindtap="loadMap">重新加载</button></view>

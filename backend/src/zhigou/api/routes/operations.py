@@ -1,6 +1,6 @@
 """Native FastAPI endpoints; business behavior preserved from the original API.
 
-The database, inference protocols and hardware runtime are shared domain services.
+Cart, task and order rules are shared by Web and WeChat software clients.
 All web pages are owned by frontend/. No Flask or template renderer is used here.
 """
 
@@ -11,8 +11,6 @@ from zhigou.api.pagination import order_list_parameters
 
 from zhigou.api.http import jsonify, request
 from zhigou.application.runtime import (
-    apply_no_cache,
-    build_admin_device_monitor,
     build_local_merchant_analysis,
     build_merchant_ai_context,
     get_deepseek_service,
@@ -21,7 +19,7 @@ from zhigou.infrastructure.database import format_money as database_format_money
 from zhigou.infrastructure.deepseek_service import DeepSeekConfigurationError, DeepSeekRequestError
 
 
-def register_routes(main_app, *, api_error, database, get_video_status, runtime):
+def register_routes(main_app, *, api_error, database, runtime):
     router = APIRouter(tags=["operations"])
 
     @router.get("/api/admin/overview")
@@ -34,8 +32,6 @@ def register_routes(main_app, *, api_error, database, get_video_status, runtime)
             if order.get("payment_status") == "pending"
             and order.get("order_status") != "cancelled"
         ]
-        device = runtime.get_state().get("device", {})
-        device_online = bool(device.get("connected") and device.get("responsive"))
         actions = []
         if overview["low_stock_count"]:
             actions.append(
@@ -57,26 +53,15 @@ def register_routes(main_app, *, api_error, database, get_video_status, runtime)
                     "target": "orders",
                 }
             )
-        if not device_online:
-            actions.append(
-                {
-                    "key": "device_offline",
-                    "level": "danger",
-                    "title": "视觉识别终端未在线",
-                    "detail": "请检查 CanMV 串口和设备心跳",
-                    "target": "device",
-                }
-            )
         return jsonify(
             {
                 "overview": overview,
                 "actions": actions,
                 "overview_meta": {
                     "scope": "今日已支付订单",
-                    "device_online": device_online,
                     "date": overview["date"],
                     "generated_at": datetime.now().isoformat(timespec="seconds"),
-                    "data_sources": ["已支付订单", "库存流水", "会员账户", "终端心跳"],
+                    "data_sources": ["已支付订单", "库存流水", "会员账户"],
                 },
             }
         )
@@ -262,24 +247,5 @@ def register_routes(main_app, *, api_error, database, get_video_status, runtime)
                 "generated_at": context["generated_at"],
             }
         )
-
-    @router.post("/api/admin/device/bind")
-    def api_bind_device_user():
-        payload = request.get_json(silent=True)
-        user_id = payload.get("user_id") if isinstance(payload, dict) else None
-        if type(user_id) is not int or not database.get_user(user_id):
-            return api_error("请指定有效用户", "INVALID_USER", 400)
-        with runtime.lock:
-            runtime._active_user_id = user_id
-            runtime._device_bound = True
-            runtime._device_owner_session = None
-        return jsonify({"bound_user_id": user_id})
-
-    @router.get("/api/admin/device")
-    def api_admin_device():
-        state = runtime.get_state()
-        payload = build_admin_device_monitor(state["device"], get_video_status())
-        payload["message"] = state["message"]
-        return apply_no_cache(jsonify(payload))
 
     main_app.include_router(router)

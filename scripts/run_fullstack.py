@@ -44,12 +44,10 @@ def wait_ready(url, process, timeout=45):
 def main():
     parser = argparse.ArgumentParser(description="启动 Vue 3 前端和 FastAPI 后端")
     parser.add_argument("--demo", action="store_true")
-    parser.add_argument("--hardware", action="store_true")
     parser.add_argument("--database", type=Path)
     parser.add_argument("--port", type=int, default=8000, help="后端端口")
     parser.add_argument("--frontend-port", type=int, default=5173)
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--serial-port", help="例如 COM5；省略时自动识别")
     parser.add_argument("--no-browser", action="store_true")
     options = parser.parse_args()
     if options.port == options.frontend_port:
@@ -60,7 +58,7 @@ def main():
         raise RuntimeError("请先安装 Node.js 22.18+ 或 24.12+。")
     missing = [
         name
-        for name in ("zhigou", "fastapi", "uvicorn", "serial", "PIL", "multipart")
+        for name in ("zhigou", "fastapi", "uvicorn", "PIL", "multipart")
         if importlib.util.find_spec(name) is None
     ]
     if missing:
@@ -94,8 +92,6 @@ def main():
         "FRONTEND_ORIGINS",
         f"http://127.0.0.1:{options.frontend_port},http://localhost:{options.frontend_port}",
     )
-    if options.serial_port:
-        environment["SERIAL_PORT"] = options.serial_port
     backend_command = [
         sys.executable,
         "-m",
@@ -109,8 +105,6 @@ def main():
     ]
     if options.demo:
         backend_command.append("--demo")
-    if options.hardware:
-        backend_command.append("--hardware")
     frontend_command = [
         node,
         str(frontend / "node_modules/vite/bin/vite.js"),

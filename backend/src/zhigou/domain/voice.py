@@ -29,11 +29,6 @@ SUPPORTED_INTENTS = {
         "结算",
         "下单",
     ),
-    "device_status": (
-        "当前设备状态",
-        "设备状态",
-        "有没有连接",
-    ),
 }
 
 INTENT_PRECEDENCE = (
@@ -42,7 +37,6 @@ INTENT_PRECEDENCE = (
     "checkout",
     "cart_total",
     "cart_summary",
-    "device_status",
 )
 
 CLEAR_CART_VERBS = ("清空", "清掉", "删掉", "删除", "移除")
@@ -99,8 +93,6 @@ CART_SUMMARY_PHRASES = (
     "都有些什么",
 )
 CART_SUMMARY_BLOCKED_TRANSCRIPT = "清楚购物车里有什么"
-DEVICE_SUBJECTS = ("设备", "开发板", "单片机", "K230")
-DEVICE_STATUS_WORDS = ("状态", "连上", "连接", "在线", "离线", "有没有连接")
 
 
 def normalize_voice_text(text):
@@ -153,8 +145,6 @@ def _matches_cart_summary(text):
     )
 
 
-def _matches_device_status(text):
-    return _contains_any(text, DEVICE_SUBJECTS) and _contains_any(text, DEVICE_STATUS_WORDS)
 
 
 def _matches_order_summary(text):
@@ -173,7 +163,6 @@ INTENT_MATCHERS = {
     "cart_total": _matches_cart_total,
     "cart_summary": _matches_cart_summary,
     "order_summary": _matches_order_summary,
-    "device_status": _matches_device_status,
 }
 
 
@@ -208,14 +197,6 @@ def format_total_summary(cart):
     return f"当前购物车共{item_count}件，总价{total_display}。"
 
 
-def format_device_summary(state):
-    device = state.get("device", {})
-    port = device.get("port") or "未知端口"
-    if device.get("responsive") is False:
-        return f"设备当前无响应，端口{port}。"
-    if device.get("connected"):
-        return f"设备在线，端口{port}。"
-    return "设备当前离线。"
 
 
 def format_order_summary(orders):

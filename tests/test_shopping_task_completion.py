@@ -2,7 +2,7 @@
 import sqlite3
 import json
 import pytest
-from tests.test_shopping_tasks import env, headers, setup_task, post, start_device_round, poll
+from tests.test_shopping_tasks import env, headers, setup_task, post, poll
 
 
 def maintain(env, path, payload):
@@ -48,27 +48,6 @@ def test_configuration_cas_conflict_missing_revision_and_rollback(env):
     assert restored["configuration_revision"] == 2 and len(restored["rules"]) == 1
 
 
-def test_candidate_snapshots_and_state_update_history_are_owned(env):
-    task, product = setup_task(env)
-    runtime, round_ = start_device_round(env, task)
-    runtime.process_scan_event({"label": product["recognition_label"], "event_id": "delta-1"})
-    client, h = env[1], headers(env[2])
-    path = f"/api/shopping/check-rounds/{round_['id']}/events"
-    first = client.get(path, params={"update_cursor": 0}, headers=h).json()
-    event = first["events"][0]
-    candidate = event["candidates"][0]
-    assert candidate["purchase_profile"] is None
-    assert candidate["match_explanations"][0]["requirement_key"] == "fruit"
-    assert "人工" in candidate["identity_notice"]
-    assert maintain(env, f"/api/admin/products/{product['id']}/purchase-profile", {"profile": {"brand": "后来的资料"}}).status_code == 200
-    assert poll(env, round_["id"])["events"][0]["candidates"][0]["purchase_profile"] is None
-    post(env, f"check-rounds/{round_['id']}/close", {"reason": "结束"})
-    second = client.get(path, params={"update_cursor": first["next_update_cursor"]}, headers=h).json()
-    assert second["events"][0]["status"] == "expired"
-    assert second["events"][0]["event_revision"] > event["event_revision"]
-    rounds_path = f"/api/shopping/tasks/{task['id']}/check-rounds"
-    assert client.get(rounds_path, headers=h).json()["rounds"][0]["status"] == "closed"
-    assert client.get(rounds_path, headers=headers(env[2], "merchant")).status_code == 404
 
 
 def test_changed_requirements_keep_accepted_baseline_and_confirmed_quantity(env):
@@ -191,31 +170,6 @@ def test_failed_suggestion_does_not_undo_goal_or_confirmed_cart(env):
     assert restored["activities"][0]["summary"] and suggestion["diagnostics"][0]["detail"]
 
 
-def test_round_pages_and_confirmed_updates_survive_backend_restart(env):
-    from fastapi.testclient import TestClient
-    from zhigou.api.app import create_app
-    task, product = setup_task(env)
-    runtime, round_ = start_device_round(env, task)
-    runtime.process_scan_event({"label": product["recognition_label"], "event_id": "confirmed-delta"})
-    path = f"/api/shopping/check-rounds/{round_['id']}/events"
-    first = env[1].get(path, params={"update_cursor": 0, "limit": 1}, headers=headers(env[2])).json()
-    eid = first["events"][0]["id"]
-    response = post(env, f"check-events/{eid}/decision", {"decision": "confirm", "product_id": product["id"], "quantity": 1, "expected_task_revision": 1, "expected_cart_revision": 0, "idempotency_key": "confirmed-delta"})
-    assert response.status_code == 200
-    second = env[1].get(path, params={"update_cursor": first["next_update_cursor"]}, headers=headers(env[2])).json()
-    assert second["events"][0]["status"] == "confirmed"
-    post(env, f"check-rounds/{round_['id']}/close", {})
-    task = response.json()["task"]
-    _, next_round = start_device_round(env, task)
-    page_path = f"/api/shopping/tasks/{task['id']}/check-rounds"
-    first_page = env[1].get(page_path, params={"limit": 1}, headers=headers(env[2])).json()
-    assert first_page["rounds"][0]["id"] == next_round["id"]
-    assert env[1].get(page_path, params={"cursor": first_page["next_cursor"], "limit": 1}, headers=headers(env[2])).json()["rounds"][0]["id"] == round_["id"]
-    restarted = create_app(env[0].extensions["database"].path)
-    with TestClient(restarted) as client:
-        replay = client.get(path, params={"update_cursor": 0}, headers=headers(env[2])).json()
-        assert replay["events"][-1]["status"] == "confirmed"
-        assert client.get(page_path, headers=headers(env[2])).json()["rounds"][0]["close_reason"] == "backend_restart"
 
 
 def test_legacy_plan_snapshot_is_unknown_instead_of_current_inventory(env):
@@ -269,7 +223,7 @@ def test_plan_rejects_malformed_reason_as_contract_error(env, value):
     assert response.status_code == 400 and response.json()["error_code"] == "INVALID_REQUEST"
 
 
-@pytest.mark.parametrize("path", ["/api/admin/products/1/purchase-profile", "/api/admin/products/1/recognition-bindings", "/api/admin/shopping/substitution-rules", "/api/admin/store-navigation"])
+@pytest.mark.parametrize("path", ["/api/admin/products/1/purchase-profile", "/api/admin/shopping/substitution-rules", "/api/admin/store-navigation"])
 def test_global_revision_prevents_stale_writes_across_all_configuration_groups(env, path):
     assert maintain(env, "/api/admin/shopping/supply-rules", {"rules": []}).status_code == 200
     response = env[1].put(path, json={"expected_configuration_revision": 0}, headers=headers(env[2], "merchant"))

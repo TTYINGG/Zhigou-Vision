@@ -154,7 +154,7 @@
           <view class="action-icon settings-icon"><text>设</text></view>
           <view class="action-copy">
             <text class="action-title">连接设置</text>
-            <text class="action-note">服务器地址与设备连接</text>
+            <text class="action-note">服务器地址与服务连接</text>
           </view>
           <text class="action-arrow">›</text>
         </view>

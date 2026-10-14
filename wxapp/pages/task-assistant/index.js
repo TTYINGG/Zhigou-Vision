@@ -4,9 +4,9 @@ const clone=value=>JSON.parse(JSON.stringify(value));
 function newId(){return 'wx-task-'+Date.now().toString(36)+'-'+Array.from({length:4},()=>Math.floor(Math.random()*0x100000000).toString(16)).join('');}
 const freshDraft=()=>({purpose:'',people:'',budget:'',requirements:[],excluded_product_ids:[]});
 Page(sessionPage.withSession({
-  data:{stage:'task',stages:[{key:'task',title:'需求确认'},{key:'plans',title:'方案比较'},{key:'execute',title:'执行取货'},{key:'check',title:'终端核验'},{key:'diff',title:'差异结算'},{key:'result',title:'结果历史'}],
+  data:{stage:'task',stages:[{key:'task',title:'需求确认'},{key:'plans',title:'方案比较'},{key:'execute',title:'执行取货'},{key:'check',title:'商品核对'},{key:'diff',title:'差异结算'},{key:'result',title:'结果历史'}],
     task:null,plans:[],history:[],products:[],events:[],pending:[],round:null,cart:null,reconciliation:null,route:null,result:null,layout:null,
-    loading:false,busy:false,error:'',localError:'',warnings:[],unintegrated:false,editing:false,draft:freshDraft(),manual:{productId:0,quantity:1,reason:'用户人工确认或数量修正'},
+    loading:false,busy:false,error:'',localError:'',warnings:[],unintegrated:false,editing:false,draft:freshDraft(),manualDetail:null,manual:{productId:0,quantity:1,reason:'用户人工确认或数量修正'},
     pickedValues:{},candidateChoices:{},eventQuantities:{},start:{floor_id:'',x:'',z:''},floorId:'',selectedShelf:'',routeSegments:[],planItems:[],frame:'',statusText:'',budgetText:'',orderNumber:'',paid:false,active:false},
   onLoad(options){this.taskId=Number(options.taskId)||undefined;this.generation=0;},
   async onShow(){
@@ -14,12 +14,12 @@ Page(sessionPage.withSession({
     try{const summary=await api.request('/api/member/summary');if(!this.current(generation,session))return;this.identity=summary.user.id;
       if(!this.controller)this.controller=core.createController({client,request,storage,newId,context:api.getSessionContext,identity:()=>this.identity?api.getBaseUrl()+'|'+this.identity:null,
         changed:value=>{if(this.visible)this.render(value);}});
-      await this.controller.resume(this.taskId);if(!this.current(generation,session))return;await this.controller.history();this.camera(generation,session);
+      await this.controller.resume(this.taskId);if(!this.current(generation,session))return;await this.controller.history();
     }catch(e){if(this.current(generation,session))this.setData({loading:false,error:api.toUserMessage(e,'member')});}
   },
-  onHide(){this.visible=false;this.generation=(this.generation||0)+1;this.controller?.stop();clearTimeout(this.frameTimer);},
+  onHide(){this.visible=false;this.generation=(this.generation||0)+1;this.controller?.stop();},
   onUnload(){this.onHide();this.controller=null;},
-  onSessionReset(){this.controller?.stop();this.controller=null;this.identity=null;this.taskId=undefined;clearTimeout(this.frameTimer);this.generation=(this.generation||0)+1;if(this.visible)this.onShow();},
+  onSessionReset(){this.controller?.stop();this.controller=null;this.identity=null;this.taskId=undefined;this.generation=(this.generation||0)+1;if(this.visible)this.onShow();},
   current(generation,session){return this.visible&&generation===this.generation&&api.isSessionCurrent(session);},
   render(value){
     const {draft:serverDraft,...presentation}=value;
@@ -82,19 +82,12 @@ Page(sessionPage.withSession({
   accept(e){const p=this.controller.state.plans.find(p=>p.id===Number(e.currentTarget.dataset.id));if(p)this.controller.accept(p);},
   pickedInput(e){this.setData({[`pickedValues.${e.currentTarget.dataset.id}`]:Number(e.detail.value)});},
   pickedConfirm(e){const id=Number(e.currentTarget.dataset.id),q=this.data.pickedValues[id];if(!Number.isInteger(q)||q<0||q>10000){this.setData({localError:'请确认 0 至 10000 的整数已取数量'});return;}this.controller?.picked(id,q);},
-  manualProduct(e){this.setData({'manual.productId':this.data.products[Number(e.detail.value)]?.id||0});},
+  manualProduct(e){const p=this.data.products[Number(e.detail.value)];this.setData({'manual.productId':p?.id||0,manualDetail:p?{...p,image:assets.productImage(p),priceText:core.money(p.price_cents),profileText:core.profileText(this.data.catalog?.products?.find(i=>i.product_id===p.id)?.purchase_profile)}:null});},
   manualInput(e){this.setData({['manual.'+e.currentTarget.dataset.field]:e.detail.value});},
   async manualConfirm(){const m=this.data.manual,q=Number(m.quantity);if(!m.productId||!Number.isInteger(q)||q<0||q>10000){this.setData({localError:'请选择商品，并确认 0 至 10000 的销售数量'});return;}if(await this.confirm('将所选 SKU 购物车绝对数量改为 '+q+'？','人工确认数量'))await this.controller.cart(m.productId,q,m.reason);},
-  async beginRound(e){const mode=e.currentTarget.dataset.mode;if(await this.confirm(mode==='device'?'请主动清空镜头，再逐件放入；每个类别事件需确认 SKU 与数量。':'开始全手动轮次，不生成视觉事件。','开始核验轮次'))await this.controller.beginRound(mode);},
+  async beginRound(){if(await this.confirm('开始本次商品核对？请主动选择商品与数量。','商品核对'))await this.controller.beginRound('manual');},
   async closeRound(){if(await this.confirm('剩余待确认事件将失效，不代表已购买。确认结束本轮？','结束核验轮次'))await this.controller.closeRound();},
-  async device(e){const generation=this.generation,session=api.getSessionContext();if(this.deviceBusy)return;this.deviceBusy=true;try{await api.request('/api/cart/device/'+e.currentTarget.dataset.action,{method:'POST',data:{}});if(this.current(generation,session))await this.reload();}catch(error){if(this.current(generation,session))this.setData({localError:api.toUserMessage(error,'device')});}finally{this.deviceBusy=false;}},
-  candidate(e){this.setData({[`candidateChoices.${e.currentTarget.dataset.event}`]:Number(e.currentTarget.dataset.product)});},
-  eventQuantity(e){this.setData({[`eventQuantities.${e.currentTarget.dataset.id}`]:Number(e.detail.value)});},
-  async decide(e){const event=this.controller.state.events.find(v=>v.id===Number(e.currentTarget.dataset.id)),ignore=e.currentTarget.dataset.ignore===true;
-    const productId=this.data.candidateChoices[event.id],quantity=this.data.eventQuantities[event.id]??1;
-    if(!ignore&&(!productId||!Number.isInteger(quantity)||quantity<1||quantity>10000)){this.setData({localError:'请主动选择候选 SKU 并确认数量'});return;}
-    if(await this.confirm(ignore?'忽略此类别事件，不修改购物车？':'确认实物是所选 SKU，并加入 '+quantity+' 个销售单位？',ignore?'忽略事件':'SKU 与数量确认'))await this.controller.decision(event,productId,quantity,ignore);
-  },
+  decide(){this.setData({localError:'历史来源只读，请从目录选择商品并确认数量'});},
   reconcile(){return this.controller?.reconcile();},
   moreRoundHistory(){return this.controller?.roundHistory();},
   async checkout(){const data=await this.controller?.reconcile();if(!data)return;const r=data.reconciliation;
@@ -114,12 +107,5 @@ Page(sessionPage.withSession({
   historyTask(e){this.taskId=Number(e.currentTarget.dataset.id);this.controller?.refresh(this.taskId);},
   async newTask(e){const old=this.data.task,remaining=e?.currentTarget?.dataset?.remaining===true;this.taskId=undefined;await this.controller.refresh();if(!this.data.task){if(remaining&&old)this.copyDraft({...old,purpose:old.purpose+'（补购草稿）',budget_cents:null,requirements:old.requirements.filter(r=>r.required_quantity>r.paid_allocated_quantity).map(r=>({...r,required_quantity:r.required_quantity-r.paid_allocated_quantity}))});else this.setData({draft:freshDraft()});this.setData({editing:true,stage:'task'});}},
   order(){if(this.data.orderNumber)wx.navigateTo({url:'/pages/payment/index?orderNumber='+encodeURIComponent(this.data.orderNumber)+'&taskId='+this.data.task.id});},
-  async camera(generation,session){
-    try{const data=await api.request('/api/state');if(!this.current(generation,session))return;
-      const frame=data.device?.cart_binding==='mine'&&data.camera?.available&&!data.camera?.stale?await api.download('/api/camera/frame?sequence='+data.camera.sequence+'&t='+Date.now()):'';
-      if(this.current(generation,session))this.setData({frame});}
-    catch{if(this.current(generation,session))this.setData({frame:''});}
-    if(this.current(generation,session))this.frameTimer=setTimeout(()=>this.camera(generation,session),3000);
-  },
-  frameError(){this.setData({frame:''});},
+
 }));

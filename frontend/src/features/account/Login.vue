@@ -51,9 +51,9 @@ async function submit() {
       <div>
         <p class="eyebrow">连接购物与经营</p>
         <h1>看见所需，<br />让购物更简单。</h1>
-        <p>从智能识别到门店运营，<br />一个入口，连接每一种角色。</p>
+        <p>从采购规划到门店运营，<br />一个入口，连接每一种角色。</p>
         <div class="login-orbit">
-          <ShoppingBag :size="68" /><span>识别 · 导购 · 结算</span>
+          <ShoppingBag :size="68" /><span>规划 · 导购 · 结算</span>
         </div>
       </div>
       <small>SMART VISION. BETTER SHOPPING.</small>

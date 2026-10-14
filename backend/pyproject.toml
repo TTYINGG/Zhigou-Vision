@@ -4,14 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "zhigou-vision-backend"
-version = "2.0.0"
+version = "3.0.0"
 description = "Zhigou Vision FastAPI backend"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi==0.141.1",
   "uvicorn==0.53.0",
   "python-multipart==0.0.32",
-  "pyserial>=3.5,<4",
   "Pillow>=12,<13",
   "ortools==9.15.6755",
 ]

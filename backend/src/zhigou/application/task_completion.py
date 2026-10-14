@@ -2,7 +2,7 @@
 import json
 from zhigou.domain.task_planner import compatible
 
-IDENTITY_NOTICE = "类别与需求匹配不能确证 SKU、品牌或规格，请人工核对实物与包装"
+IDENTITY_NOTICE = "请核对所选商品的 SKU、规格与销售单位；未知资料以门店核实结果为准"
 
 
 def profile(c, pid):

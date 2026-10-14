@@ -1,6 +1,6 @@
 """Native FastAPI endpoints; business behavior preserved from the original API.
 
-The database, inference protocols and hardware runtime are shared domain services.
+Cart, task and order rules are shared by Web and WeChat software clients.
 All web pages are owned by frontend/. No Flask or template renderer is used here.
 """
 
@@ -127,7 +127,7 @@ def register_routes(main_app, *, api_error, database):
         try:
             product = database.create_product(
                 payload.get("sku"),
-                payload.get("recognition_label"),
+                payload.get("recognition_label") or "catalog:"+str(payload.get("sku") or ""),
                 payload.get("recognition_mode", "vision"),
                 payload.get("name"),
                 payload.get("price_cents"),

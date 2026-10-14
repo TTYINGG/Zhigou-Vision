@@ -18,9 +18,7 @@ def allowed_roles(path, method):
     if path.startswith("/api/admin/users") or path.startswith("/api/system/"):
         return {"admin"}
     if path.startswith("/api/admin/"): return STAFF
-    if path == "/api/video/control": return STAFF
-    if path.startswith(("/api/video/", "/api/camera/")): return ALL_ROLES if method == "GET" else STAFF
-    if path in {"/api/state", "/api/snapshot", "/api/scan-event", "/api/checkout", "/api/orders", "/api/shopping/task-catalog"}:
+    if path in {"/api/state", "/api/checkout", "/api/orders", "/api/shopping/task-catalog"}:
         return ALL_ROLES
     if path.startswith(("/api/cart/", "/api/orders/", "/api/member/", "/api/voice/", "/api/shopping/tasks", "/api/shopping/task-drafts", "/api/shopping/check-rounds/", "/api/shopping/check-events/")):
         return ALL_ROLES

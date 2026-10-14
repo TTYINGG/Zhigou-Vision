@@ -1,5 +1,7 @@
 # 智购任务助手后端契约
 
+2026-10-14：本文件保留历史交付记录。当前3.0纯软件版已退役硬件能力，现行接口与部署见 [纯软件契约](software-edition-api-contract.md) 和 [最新交接](software-edition-handoff.md)。
+
 版本 **1.0.2**，2026-10-10。接口冻结；当前后端实施状态 implemented；后端任务专项73项通过，最新全量双端回归与现场边界见shopping-task-completion-handoff.md。最初冻结提交 02e4d52 为 1.0.0；1.0.1 补充字段/示例和替代证据。1.0.2 增加顾客目录、历史增量、快照和步行选品，且配置 PUT 必填 revision，旧维护写调用必须升级；既有 URL 不变。所有新接口均需现有 X-User-Token（或既有 bearer token）；商家接口需 merchant/admin。所有任务/轮次/事件按当前用户隔离，错误归属返回 404。成功沿用 JSON 对象、没有额外 code/data 包装。字段没有明确可空标记即不可空。时间为 UTC ISO 字符串。id/product_id/revision/quantity 均为 JSON 整数，金额为整数人民币分，购买量为整数销售单位，需求量为经核实 unit_code 的整数单位。禁止把未知换算当 1。
 
 ## 公共类型与错误

@@ -23,7 +23,6 @@ def test_mini_program_declares_complete_page_tree():
         "pages/member-edit/index",
         "pages/points-mall/index",
         "pages/settings/index",
-        "pages/demo/index",
         "pages/payment-success/index",
         "pages/guide/index",
         "pages/store-map/index",
@@ -59,7 +58,7 @@ def test_consumer_home_payment_success_and_value_loop_are_exposed():
     assert [item["text"] for item in config["tabBar"]["list"]] == ["首页", "找商品", "购物车", "订单", "我的"]
     for text in ("/api/state", "/api/products", "/api/member/summary", "startShopping", "cartPoints"):
         assert text in home_source
-    for text in ("快速找商品", "智能导购", "门店地图", "今日推荐", "积分商城", "deviceText"):
+    for text in ("快速找商品", "智能导购", "门店地图", "今日推荐", "积分商城", "serviceText"):
         assert text in home_template
     for text in ("points", "viewOrder", "continueShopping"):
         assert text in success_source
@@ -108,15 +107,6 @@ def test_product_catalog_reuses_products_and_shared_cart_mutations():
         assert text in styles
 
 
-def test_smart_cart_exposes_catalog_entry_and_recognition_recovery_actions():
-    source = read("pages/cart/index.js")
-    template = read("pages/cart/index.wxml")
-    assert "openCatalog" in source
-    assert "retryRecognition" in source
-    assert 'bindtap="openCatalog"' in template
-    assert 'bindtap="retryRecognition"' in template
-    assert "从商品目录添加" in template
-    assert "重新识别" in template
 
 
 def test_mini_program_exposes_member_center_and_authentication():
@@ -246,7 +236,7 @@ def test_api_base_is_configurable_and_persisted():
     assert "wx.setStorageSync" in api_source
     assert "http://127.0.0.1:5000" not in api_source
     assert "testConnection" in settings_source
-    assert "/api/state" in settings_source
+    assert "/api/health" in settings_source
 
 
 def test_mini_program_uses_server_backed_demo_payment_flow():
@@ -304,229 +294,12 @@ def test_voice_checkout_navigates_directly_to_payment_page():
     assert "wx.navigateTo" in confirmation_source
 
 
-def test_cart_page_polls_only_while_visible_and_exposes_mutations():
-    source = read("pages/cart/index.js")
-    template = read("pages/cart/index.wxml")
-    for text in (
-        "onShow",
-        "onHide",
-        "onUnload",
-        "/api/state",
-        "/api/video/status",
-        "/api/video/latest?sequence=",
-        "setTimeout",
-        "/decrement",
-        "/remove",
-        "/api/checkout",
-    ):
-        assert text in source
-    assert "setInterval" not in source
-    assert "stateTimer" in source
-    assert "videoTimer" in source
-    assert "stateLoopInFlight" in source
-    assert "videoStatusInFlight" in source
-    assert "videoRequestPending" in source
-    assert "videoGeneration" in source
-    assert "stopPollingLoops" in source
-    assert "stopVideoLoop" in source
-    assert "handleVideoLoad" in source
-    assert "mutationBusy" in source
-    assert "disabled=\"{{mutationBusy}}\"" in template
-    assert "bindtap=\"decrementItem\"" in template
-    assert "bindtap=\"removeItem\"" in template
-    assert "bindload=\"handleVideoLoad\"" in template
-    assert "binderror=\"handleVideoError\"" in template
 
 
-def test_cart_page_uses_serialized_timeout_loops_and_visibility_cleanup():
-    source = read("pages/cart/index.js")
-    template = read("pages/cart/index.wxml")
-
-    assert "scheduleStateLoop" in source
-    assert "scheduleVideoLoop" in source
-    assert "clearTimeout(this.stateTimer)" in source
-    assert "clearTimeout(this.videoTimer)" in source
-    assert "this.visibilityToken += 1" in source
-    assert "this.videoGeneration += 1" in source
-    assert "this.loadVideoStatus({ immediate: true })" in source
-    assert "this.refreshState({ immediate: true })" in source
-    assert "delay = Math.min(Math.max(delay, 0), 4000)" in source
-    assert "[250, 500, 1000, 2000, 4000]" in source
-    assert "Promise.resolve(task())" in source
-    assert "finally(() => {" in source
-    assert "this.videoRequestPending = false" in source
-    assert "this.loadedVideoSequence" in source
-    assert "this.pendingVideoSequence" in source
-    assert "this.pendingVideoGeneration" in source
-    assert "api.requestBinary(" in source
-    assert "`/api/video/latest?sequence=${requestedAfterSequence}&t=${Date.now()}`" in source
-    assert "sequence=${videoStatus.sequence}" not in source
-    assert 'data-generation="{{videoGenerationA}}"' in template
-    assert 'data-generation="{{videoGenerationB}}"' in template
-    assert source.count("generation !== this.pendingVideoGeneration") >= 2
-    assert source.count("generation !== this.videoGeneration") >= 2
-    assert "this.data.videoMode !== \"wifi\"" in source or "this.data.videoMode !== 'wifi'" in source
-    assert "const VIDEO_DEFAULT_TARGET_FPS = 11;" in source
-    assert "const VIDEO_MIN_FRAME_INTERVAL_MS = 50;" in source
-    assert "pendingVideoCycleStartedAt" in source
-    assert "getVideoFrameIntervalMs(targetFps)" in source
-    assert "Math.round(1000 / fps)" in source
-    assert "getVideoLoopDelay(cycleStartedAt, targetFps" in source
-    assert "Math.max(0, frameIntervalMs - elapsed)" in source
-    assert "getVideoLoopDelay(cycleStartedAt, videoStatus.targetFps)" in source
-    assert (
-        "getVideoLoopDelay(cycleStartedAt, this.latestVideoStatus.targetFps)"
-        in source
-    )
-    assert "this.pendingVideoCycleStartedAt = 0" in source
-    assert "connectionGeneration" in source
-    assert "this.videoConnectionGeneration" in source
-    assert "videoStatus.connectionGeneration !== this.videoConnectionGeneration" in source
-    assert "this.loadedVideoSequence = 0" in source
-
-    delay_function = source[
-        source.index("function getVideoFrameIntervalMs"):
-        source.index("function normalizeVideoStatus")
-    ]
-    assert "actualFps" not in delay_function
-    assert "targetFps" in delay_function
 
 
-def test_cart_video_double_buffers_frames_without_replacing_the_visible_image():
-    source = read("pages/cart/index.js")
-    template = read("pages/cart/index.wxml")
-    styles = read("pages/cart/index.wxss")
-
-    for field in (
-        "videoUrlA",
-        "videoUrlB",
-        "videoSequenceA",
-        "videoSequenceB",
-        "videoGenerationA",
-        "videoGenerationB",
-        "activeVideoSlot",
-    ):
-        assert field in source
-        assert field in template
-
-    assert "pendingVideoSlot" in source
-
-    assert 'data-slot="a"' in template
-    assert 'data-slot="b"' in template
-    assert template.count('class="video-frame video-buffer') == 2
-    assert "video-buffer" in styles
-    assert "position: absolute" in styles
-    assert "top: 0" in styles
-    assert "right: 0" in styles
-    assert "bottom: 0" in styles
-    assert "left: 0" in styles
-    assert "inset: 0" not in styles
-    assert "opacity: 0" in styles
-    assert ".video-buffer.is-visible" in styles
-    assert "opacity: 1" in styles
-
-    wifi_request = source[
-        source.index("  requestVideoFrame(videoStatus"):
-        source.index("  applyVideoFailure(error) {")
-    ]
-    assert "videoUrl: nextUrl" not in wifi_request
-    assert "pendingVideoSlot" in wifi_request
-
-    load_handler = source[
-        source.index("handleVideoLoad(event)"):
-        source.index("handleVideoError(event)")
-    ]
-    assert "slot !== this.pendingVideoSlot" in load_handler
-    assert "activeVideoSlot: slot" in load_handler
 
 
-def test_orders_and_video_have_visible_states():
-    orders_source = read("pages/orders/index.js")
-    orders_template = read("pages/orders/index.wxml")
-    orders_styles = read("pages/orders/index.wxss")
-    cart_template = read("pages/cart/index.wxml")
-    cart_styles = read("pages/cart/index.wxss")
-    assert "/api/orders" in orders_source
-    assert "loadOrders({ forceRefresh: true })" in orders_source
-    assert "orderCache.getOrders()" in orders_source
-    assert "orderCache.putOrders" in orders_source
-    assert "bindtap=\"openOrderDetail\"" in orders_template
-    assert "data-order-number=\"{{item.order_number}}\"" in orders_template
-    assert 'class="order-tab {{activeFilter === \'all\' ? \'is-active\' : \'\'}}"' in orders_template
-    assert "role=\"tab\"" in orders_template
-    assert "bindtap=\"setOrderFilter\"" in orders_template
-    assert "order-link" in orders_styles
-    assert "grid-template-columns: minmax(0, 1fr) max-content" in orders_styles
-    assert "width: 100%;" in orders_styles
-    assert "box-sizing: border-box;" in orders_styles
-    assert "white-space: nowrap" in orders_styles
-    assert "text-overflow: ellipsis" in orders_styles
-    inline_error_expr = '<text wx:if="{{error && orders.length}}" class="error-text error-line">{{error}}</text>'
-    empty_error_expr = '<view wx:elif="{{error && !orders.length}}" class="empty-orders error-state">'
-    empty_normal_expr = '<view wx:elif="{{!loading && !error && !orders.length}}" class="empty-orders">'
-    assert inline_error_expr in orders_template
-    assert empty_error_expr in orders_template
-    assert empty_normal_expr in orders_template
-    assert orders_template.index('wx:if="{{orders.length}}"') < orders_template.index('wx:elif="{{error && !orders.length}}"')
-    assert orders_template.index('wx:elif="{{error && !orders.length}}"') < orders_template.index('wx:elif="{{!loading && !error && !orders.length}}"')
-    assert "wx.showToast" in orders_source
-    assert "videoUrl" in cart_template
-    assert "videoError" in cart_template
-    assert "videoStatusText" in cart_template
-    assert "videoFpsText" in cart_template
-    assert "empty-cart" in cart_template
-    for text in (
-        "智能购物车",
-        "实时画面",
-        "当前商品",
-        "smart-flow-banner",
-        "shopping-flow",
-        "识别商品",
-        "确认购物车",
-        "完成结算",
-        "flowStage",
-        "flowHint",
-        "商品进入画面后，系统会自动识别并加入购物车",
-        "商品移出识别画面不会自动删除",
-        "estimatedPointsText",
-        "购物车还是空的",
-        "立即结算",
-        "智能查询",
-        'class="system-status-line"',
-        'class="video-summary',
-        'class="checkout-bar"',
-        "checkoutPointsText",
-        "video-placeholder-title",
-        "video-placeholder-note",
-        "video-reconnect-button",
-        "重新连接",
-    ):
-        assert text in cart_template
-    assert "演示工具" not in cart_template
-    assert "simulator-section" not in cart_template
-    for text in (
-        "SMART CART",
-        "Vision Cart Console",
-        "health-strip",
-        "video-stage-meta",
-        "video-stage-badge",
-        "Current cart",
-        "The cart is empty",
-    ):
-        assert text not in cart_template
-    for text in (
-        "system-status-line",
-        "status-dot",
-        "video-summary",
-        "cart-section",
-        "checkout-bar",
-        "item-actions",
-        "shopping-flow-step",
-        "shopping-flow-line",
-        "checkout-points",
-    ):
-        assert text in cart_styles
-    assert "text-transform: uppercase" not in cart_styles
 
 
 def test_cart_voice_confirmation_uses_full_width_message_and_centered_actions():
@@ -556,7 +329,7 @@ def test_order_cache_limits_checkout_navigation_and_detail_fetch():
     for text in ("getOrders", "putOrders", "getOrder", "putOrder", "clearOrders"):
         assert text in cache_source
 
-    assert 'require("../../utils/order-cache")' in cart_source
+    assert "../../utils/order-cache" in cart_source
     assert "orderCache.putOrder" in cart_source
     assert "state.order" in cart_source
     assert "encodeURIComponent" in cart_source
@@ -649,109 +422,14 @@ def test_api_request_maps_technical_errors_to_consumer_messages():
         "请先登录会员账号",
     ):
         assert text in source
-    for page in ("home", "cart", "orders", "order-detail", "payment", "member", "member-edit", "points-mall", "settings", "demo"):
+    for page in ("home", "cart", "orders", "order-detail", "payment", "member", "member-edit", "points-mall", "settings"):
         assert "toUserMessage" in read(f"pages/{page}/index.js")
 
 
-def test_real_device_binary_frame_request_uses_wx_request_arraybuffer():
-    api_source = read("utils/api.js")
-    cart_source = read("pages/cart/index.js")
-
-    assert "function requestBinary(path, options = {})" in api_source
-    assert 'responseType: "arraybuffer"' in api_source
-    assert "statusCode: response.statusCode" in api_source
-    assert "const headers = response.header || response.headers || {}" in api_source
-    assert "headers," in api_source
-    assert "requestBinary," in api_source
-
-    assert "api.requestBinary(" in cart_source
-    assert "`/api/video/latest?sequence=${requestedAfterSequence}" in cart_source
-    assert "wx.arrayBufferToBase64" in cart_source
-    assert "data:image/jpeg;base64," in cart_source
-    assert "binaryResponse.statusCode === 204" in cart_source
-    assert "binaryResponse.data.byteLength" in cart_source
-    assert "api.buildUrl(`/api/video/latest?sequence=" not in cart_source
 
 
-def test_real_device_frame_uses_response_sequence_and_decode_watchdog():
-    source = read("pages/cart/index.js")
-
-    assert 'const VIDEO_DECODE_TIMEOUT_MS = 1500;' in source
-    assert 'getResponseHeader(binaryResponse.headers, "x-video-sequence")' in source
-    assert "const frameSequence = normalizeFrameSequence(" in source
-    assert "videoSequenceA: frameSequence" in source
-    assert "videoSequenceB: frameSequence" in source
-    assert "this.pendingVideoSequence = frameSequence" in source
-    assert "startVideoDecodeWatchdog" in source
-    assert "clearVideoDecodeWatchdog" in source
-    assert "this.videoDecodeTimer = setTimeout" in source
-    assert "VIDEO_DECODE_TIMEOUT_MS" in source
-    assert 'message: "手机画面解码超时"' in source
-    assert source.count("this.clearVideoDecodeWatchdog()") >= 4
 
 
-def test_settings_page_exposes_video_controls_and_measured_status():
-    source = read("pages/settings/index.js")
-    template = read("pages/settings/index.wxml")
-    styles = read("pages/settings/index.wxss")
-
-    for text in (
-        "/api/state",
-        "/api/video/status",
-        "/api/video/control",
-        "videoEnabled",
-        "targetFps",
-        "measuredFps",
-        "toggleVideoEnabled",
-        "changeTargetFps",
-    ):
-        assert text in source
-    assert "const DEFAULT_TARGET_FPS = 11;" in source
-
-    for text in (
-        "连接设置",
-        "服务器地址",
-        "保存地址",
-        "测试连接",
-        "WiFi 实时画面",
-        "目标帧率",
-        "10 FPS（稳定）",
-        "11 FPS（推荐）",
-        "12 FPS（高负载）",
-        "设备详情",
-        "USB 连接",
-        "COM 端口",
-        "WiFi 地址",
-        "视频状态",
-        "画面分辨率",
-        "JPEG 大小",
-        "丢帧统计",
-        "协议错误",
-        "bindchange=\"toggleVideoEnabled\"",
-        "bindchange=\"changeTargetFps\"",
-        "measuredFps",
-        "videoStatusText",
-    ):
-        assert text in template
-    assert 'value="11"' in template
-    assert 'checked="{{targetFps === 11}}"' in template
-    assert 'value="15"' not in template
-
-    for field in (
-        "wifiIpText",
-        "resolutionText",
-        "frameSizeText",
-        "droppedFramesText",
-        "protocolErrorsText",
-    ):
-        assert field in source
-        assert field in template
-
-    for text in ("control-row", "segmented-fps", "status-chip", "status-grid"):
-        assert text in styles
-
-    assert "payload.target_fps = value" in source
-    assert "payload.value" not in source
 
 
 def test_wxapp_has_no_setinterval_anywhere():
@@ -834,72 +512,8 @@ def test_order_detail_and_points_summary_make_real_value_visible():
         assert text in mall_template or text in mall_styles
 
 
-def test_demo_tools_are_gated_in_settings_and_use_snapshot_api():
-    settings_source = read("pages/settings/index.js")
-    settings_template = read("pages/settings/index.wxml")
-    demo_source = read("pages/demo/index.js")
-    demo_template = read("pages/demo/index.wxml")
-
-    for text in (
-        "smartCartDemoModeEnabled",
-        "demoModeEnabled",
-        "toggleDemoMode",
-        "openDemoTools",
-        'wx.navigateTo({ url: "/pages/demo/index" })',
-    ):
-        assert text in settings_source
-    for text in (
-        "演示与调试",
-        "启用演示模式",
-        'bindchange="toggleDemoMode"',
-        'bindtap="openDemoTools"',
-        'disabled="{{!demoModeEnabled}}"',
-    ):
-        assert text in settings_template
-
-    for text in (
-        'wx.getStorageSync("smartCartDemoModeEnabled")',
-        "wx.navigateBack()",
-        "/api/products",
-        "/api/state",
-        "/api/snapshot",
-        "recognition_mode === \"vision\"",
-        "buildSnapshotItems",
-        "addProducts",
-        "clearSnapshot",
-    ):
-        assert text in demo_source
-    for text in (
-        "模拟数据不会调用 CanMV",
-        "快捷添加",
-        "搜索商品名称、识别标签或 SKU",
-        'bindtap="addProducts"',
-        'bindtap="clearSnapshot"',
-        "添加商品",
-    ):
-        assert text in demo_template
 
 
-def test_demo_page_controls_fit_narrow_mini_program_viewports():
-    styles = read("pages/demo/index.wxss")
-    template = read("pages/demo/index.wxml")
-
-    assert "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)" in styles
-    assert ".quick-product" in styles
-    assert "box-sizing: border-box" in styles
-    assert "grid-template-columns: minmax(0, 1fr) 54rpx 44rpx 54rpx" in styles
-    assert ".product-copy" in styles
-    assert "padding-right: 12rpx" in styles
-    assert ".action-bar" in styles
-    assert ".clear-button" in styles
-    assert "flex: 0 0 176rpx" in styles
-    assert ".send-button" in styles
-    assert "flex: 0 0 190rpx" in styles
-    assert "white-space: nowrap" in styles
-    assert '<view\n        class="quantity-button' in template
-    assert '<button\n        class="quantity-button' not in template
-    assert 'role="button"' in template
-    assert ".quantity-button.is-disabled" in styles
 
 
 def test_text_query_hides_microphone_controls_without_removing_voice_backend():
@@ -909,98 +523,10 @@ def test_text_query_hides_microphone_controls_without_removing_voice_backend():
     assert "语音助手" not in mini_template
     assert "智能查询" in mini_template
     assert mini_template.count('hidden="true"\n        aria-hidden="true"') == 2
-    assert "可输入文字查询或操作指令" in mini_source
+    assert "文字指令" in mini_source
 
     send_text_start = mini_source.index("  sendVoiceText(text, options = {}) {")
     send_text_end = mini_source.index("  playVoiceReply(text", send_text_start)
     send_text_source = mini_source[send_text_start:send_text_end]
     assert "/api/voice/speak" in mini_source
     assert "playVoiceReply" not in send_text_source
-
-
-def test_cart_page_exposes_device_and_video_health_details():
-    source = read("pages/cart/index.js")
-    template = read("pages/cart/index.wxml")
-
-    for text in (
-        "responsive",
-        "inference_ok",
-        "wifi_ip",
-        "video_metrics",
-        "state.mode",
-        "state.message",
-        "USB 备用画面",
-        "isSystemOnline",
-    ):
-        assert text in source or text in template
-    for text in (
-        "inferenceText",
-        "wifiIpText",
-        "videoFpsText",
-    ):
-        assert text in template
-
-
-def test_cart_video_failure_invalidates_stale_streaming_state():
-    source = read("pages/cart/index.js")
-    failure_handler = source[
-        source.index("  applyVideoFailure(error) {"):
-        source.index("handleVideoLoad(event)")
-    ]
-
-    assert "this.latestVideoStatus =" in failure_handler
-    assert 'uiStage: "reconnecting"' in failure_handler
-    assert "isSystemOnline(this.lastDeviceState, this.latestVideoStatus)" in failure_handler
-
-
-def test_cart_video_empty_state_is_status_driven_and_retryable():
-    source = read("pages/cart/index.js")
-    styles = read("pages/cart/index.wxss")
-    for text in ("getVideoPlaceholderCopy", "reconnectVideo", "videoPlaceholderTitle", "videoPlaceholderNote", "toUserMessage(error, \"video\")"):
-        assert text in source
-    for text in (".video-stage.is-empty", "aspect-ratio: auto", ".video-placeholder-icon", ".video-reconnect-button"):
-        assert text in styles
-
-
-def test_cart_page_invalidates_video_and_voice_work_after_lifecycle_changes():
-    source = read("pages/cart/index.js")
-    api_source = read("utils/api.js")
-
-    for text in (
-        "clearPendingVideoRequest",
-        "voiceGeneration",
-        "isVoiceActive",
-        "generation === this.voiceGeneration",
-        "x-voice-error-code",
-        "response.header",
-    ):
-        assert text in source or text in api_source
-
-
-def test_cart_page_restarts_inflight_loops_after_quick_hide_show():
-    source = read("pages/cart/index.js")
-
-    assert "this.stateLoopRestartPending = false" in source
-    assert "this.videoLoopRestartPending = false" in source
-    assert "if (this.stateLoopInFlight) {" in source
-    assert "this.stateLoopRestartPending = true" in source
-    assert "if (this.videoStatusInFlight) {" in source
-    assert "this.videoLoopRestartPending = true" in source
-
-    state_finally = source[
-        source.index("this.stateLoopInFlight = false", source.index("refreshState(options")):
-        source.index("loadVideoStatus(options")
-    ]
-    assert "if (this.stateLoopRestartPending)" in state_finally
-    assert "this.scheduleStateLoop(0, this.visibilityToken)" in state_finally
-
-    video_start = source.index("loadVideoStatus(options")
-    video_finally = source[
-        source.index("this.videoStatusInFlight = false", video_start):
-        source.index("  applyState(state) {", video_start)
-    ]
-    assert "if (this.videoLoopRestartPending)" in video_finally
-    assert (
-        "this.scheduleVideoLoop(0, this.visibilityToken, this.videoGeneration)"
-        in video_finally
-    )

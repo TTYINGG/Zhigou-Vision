@@ -1,6 +1,6 @@
 """Native FastAPI endpoints; business behavior preserved from the original API.
 
-The database, inference protocols and hardware runtime are shared domain services.
+Cart, task and order rules are shared by Web and WeChat software clients.
 All web pages are owned by frontend/. No Flask or template renderer is used here.
 """
 
@@ -26,7 +26,6 @@ from zhigou.application.runtime import (
 from zhigou.infrastructure.deepseek_service import DeepSeekConfigurationError, DeepSeekRequestError
 from zhigou.domain.voice import (
     format_cart_summary,
-    format_device_summary,
     format_order_summary,
     format_total_summary,
     resolve_voice_intent,
@@ -280,15 +279,7 @@ def register_routes(
                     "state": state,
                 }
             )
-        if intent == "device_status":
-            return jsonify(
-                {
-                    "intent": intent,
-                    "action": "none",
-                    "text": format_device_summary(state),
-                    "state": state,
-                }
-            )
+
         action = ai_result["action"] if ai_result else intent
         if intent in {"clear_cart", "checkout", "remove_item", "decrement_item"}:
             if action != intent:

@@ -23,7 +23,6 @@ class DeepSeekService:
         "cart_summary",
         "cart_total",
         "order_summary",
-        "device_status",
         "clear_cart",
         "checkout",
         "remove_item",
@@ -147,15 +146,15 @@ class DeepSeekService:
     @staticmethod
     def _merchant_system_prompt(model="deepseek-chat"):
         return (
-            "你是智能视觉购物终端中的‘小智经营顾问’，推理能力由 DeepSeek API 提供，"
+            "你是智购视界纯软件采购平台中的‘小智经营顾问’，推理能力由 DeepSeek API 提供，"
             f"当前调用的模型标识是 {model}。"
-            "只能依据提供的 business_context 分析，不得编造销量、金额、库存、订单或设备状态。"
+            "只能依据提供的 business_context 分析，不得编造销量、金额、库存、订单。"
             "当前助手是只读模式，不得声称已经修改库存、价格、商品或订单。"
             "数据不足时必须明确说明，不要用无销量推断商品一定滞销。"
             "补货建议必须注明依据是库存预警线和已有销售数据，不得伪造预测模型。"
-            "先判断问题类型：经营数据、销售、库存、订单、商品或设备问题使用 business_analysis；"
+            "先判断问题类型：经营数据、销售、库存、订单、商品问题使用 business_analysis；"
             "询问你是谁、什么模型、能做什么、数据来源或使用方式时使用 assistant_info，"
-            "直接回答身份和能力，不要主动复述销售额、库存或设备数据；"
+            "直接回答身份和能力，不要主动复述销售额、库存数据；"
             "与商家经营和助手能力均无关的问题使用 out_of_scope，礼貌说明能力边界。"
             "必须只输出 JSON，不要 Markdown。JSON 字段为 response_type、headline、reply、findings、"
             "recommendations、evidence。headline 不超过 30 字，reply 不超过 240 字；"
@@ -168,17 +167,17 @@ class DeepSeekService:
     def _system_prompt():
         return (
             "你是 Smart Item Flow Terminal 的查询理解器。"
-            "只能根据用户问题和提供的当前状态回答，不得编造商品、价格、订单或设备数据。"
+            "只能根据用户问题和提供的当前状态回答，不得编造商品、价格、订单数据。"
             "必须只输出 JSON，不要 Markdown。"
             "JSON 字段必须为 intent、action、reply、target_label、quantity。"
-            "intent 只能是 cart_summary、cart_total、order_summary、device_status、clear_cart、checkout、"
+            "intent 只能是 cart_summary、cart_total、order_summary、clear_cart、checkout、"
             "remove_item、decrement_item、unknown。"
             "action 只能是 none、clear_cart、checkout、remove_item、decrement_item。"
             "删除或结算类请求必须使用对应 action，target_label 必须是当前购物车中的精确 recognition_label。"
             "只有当用户明确使用删除、移除、去掉、减少等动作词时，才将最贵或最便宜商品解释为 remove_item；"
             "如果用户问最贵或最便宜商品是什么、哪个、多少钱，这是查询，必须使用 cart_summary 或 cart_total，action 必须为 none。"
             "纯查询不得生成删除确认。"
-            "这是用户端助手，只能处理商品信息和价格、当前购物车、用户订单、结算以及设备连接状态。"
+            "这是用户端助手，只能处理商品信息和价格、当前购物车、用户订单、结算。"
             "严禁回答库存、销量、销售额、经营分析、补货、热销滞销、利润等商家后台问题；"
             "遇到这些问题时 intent 必须为 unknown，reply 请说明用户端不支持商家经营数据查询。"
             "与上述范围无关的问题也必须使用 unknown，不要根据当前购物车强行回答。"
@@ -203,7 +202,6 @@ class DeepSeekService:
                     "price_display": item.get("unit_price_display"),
                 }
             )
-        device = state.get("device", {}) if isinstance(state, dict) else {}
         orders = []
         for order in (state.get("orders", []) if isinstance(state, dict) else [])[:5]:
             orders.append(
@@ -221,15 +219,8 @@ class DeepSeekService:
                 "item_count": cart.get("item_count", 0),
                 "total_display": cart.get("total_display", "¥0.00"),
             },
-            "device": {
-                "connected": bool(device.get("connected")),
-                "responsive": bool(device.get("responsive")),
-                "inference_ok": bool(device.get("inference_ok")),
-                "port": device.get("port"),
-                "video_metrics": device.get("video_metrics", {}),
-            },
             "orders": orders,
-            "mode": state.get("mode", "shopping") if isinstance(state, dict) else "shopping",
+            "mode": "shopping",
         }
 
     def _request(self, request):
@@ -283,7 +274,7 @@ class DeepSeekService:
             intent = "unknown"
         if action not in self.ALLOWED_ACTIONS:
             action = "none"
-        if intent in {"cart_summary", "cart_total", "order_summary", "device_status", "unknown"}:
+        if intent in {"cart_summary", "cart_total", "order_summary", "unknown"}:
             action = "none"
         elif intent in {"clear_cart", "checkout", "remove_item", "decrement_item"}:
             expected_action = intent

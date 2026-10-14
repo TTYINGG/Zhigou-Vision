@@ -1,109 +1,4 @@
-<view class="page-shell cart-page">
-  <view class="catalog-secondary-entry"><button bindtap="openTask">智购任务助手：恢复目标、核对差异与任务结算 →</button></view>
-  <view class="catalog-secondary-entry"><button class="catalog-entry-button" bindtap="goBack">← 返回首页</button><button class="catalog-entry-button" bindtap="openGuide">智能导购</button></view>
-  <view class="page-header">
-    <view>
-      <text class="page-title">智能购物车</text>
-      <text class="page-subtitle">确认商品，快速结算</text>
-    </view>
-    <view class="device-state">
-      <view class="status-dot {{connected ? 'is-online' : 'is-offline'}}"></view>
-      <text>{{deviceText}}{{portText}}</text>
-    </view>
-  </view>
-
-  <view class="smart-flow-banner">
-    <view class="smart-flow-mark"><text>智</text></view>
-    <view class="smart-flow-copy">
-      <text class="smart-flow-title">{{recognitionStatusText}}</text>
-      <text class="smart-flow-note">{{deviceBindingText}}</text>
-    </view>
-    <text class="smart-flow-points">{{estimatedPointsText}}</text>
-  </view>
-
-  <view class="catalog-secondary-entry" wx:if="{{hardwareEnabled}}">
-    <button class="catalog-entry-button" bindtap="changeDeviceBinding" loading="{{deviceBindingBusy}}" disabled="{{deviceBindingBusy || deviceBinding === 'busy'}}">{{deviceBinding === 'mine' ? '释放识别设备' : '连接识别购物车'}}</button>
-  </view>
-
-  <view class="system-status-line" hidden="true">
-    <text>{{inferenceText}}</text><text class="status-separator">·</text><text>{{wifiIpText}}</text><text class="status-separator">·</text><text>{{videoFpsText}}</text><text>{{videoStatusText}}</text>
-  </view>
-
-  <view class="catalog-secondary-entry">
-    <text>或直接选购</text>
-    <button class="catalog-entry-button" bindtap="openCatalog">商品目录</button>
-  </view>
-
-  <view class="shopping-flow compact-flow" aria-label="智能购物流程" hidden="true">
-    <view class="shopping-flow-step"><view class="shopping-flow-number">1</view><text>识别</text></view>
-    <view class="shopping-flow-line"></view>
-    <view class="shopping-flow-step"><view class="shopping-flow-number">2</view><text>确认</text></view>
-    <view class="shopping-flow-line"></view>
-    <view class="shopping-flow-step"><view class="shopping-flow-number">3</view><text>结算</text></view>
-  </view>
-  <view class="compatibility-meta" hidden="true">
-    <text>{{flowStage}}</text>
-    <text>{{flowHint}}</text>
-    <text>识别商品 确认购物车 完成结算</text>
-    <text>商品进入画面后，系统会自动识别并加入购物车</text>
-    <text>商品移出识别画面不会自动删除，需在购物车中手动调整</text>
-  </view>
-
-  <view class="video-section {{videoExpanded ? 'is-expanded' : ''}}">
-    <view class="section-heading compact-heading section-heading-toggle" bindtap="toggleVideo">
-      <text class="section-label">实时画面</text>
-      <view class="section-heading-meta"><text class="video-summary {{videoStageClass}}">{{videoStageLabel}}</text><text class="section-chevron">{{videoExpanded ? '⌃' : '⌄'}}</text></view>
-    </view>
-    <view wx:if="{{videoExpanded}}" class="video-details">
-      <view class="video-stage {{!videoUrl && !activeVideoSlot ? 'is-empty' : ''}}">
-      <block wx:if="{{videoMode === 'wifi'}}">
-        <image
-          wx:if="{{videoUrlA}}"
-          class="video-frame video-buffer {{activeVideoSlot === 'a' ? 'is-visible' : ''}}"
-          src="{{videoUrlA}}"
-          mode="aspectFit"
-          data-slot="a"
-          data-sequence="{{videoSequenceA}}"
-          data-generation="{{videoGenerationA}}"
-          bindload="handleVideoLoad"
-          binderror="handleVideoError"
-        ></image>
-        <image
-          wx:if="{{videoUrlB}}"
-          class="video-frame video-buffer {{activeVideoSlot === 'b' ? 'is-visible' : ''}}"
-          src="{{videoUrlB}}"
-          mode="aspectFit"
-          data-slot="b"
-          data-sequence="{{videoSequenceB}}"
-          data-generation="{{videoGenerationB}}"
-          bindload="handleVideoLoad"
-          binderror="handleVideoError"
-        ></image>
-        <view wx:if="{{!activeVideoSlot}}" class="video-placeholder">
-          <view class="video-placeholder-icon"><view class="status-dot {{connected ? 'is-online' : 'is-offline'}}"></view></view>
-          <text class="video-placeholder-title">{{videoPlaceholderTitle}}</text>
-          <text class="video-placeholder-note">{{videoPlaceholderNote}}</text>
-          <view class="video-placeholder-actions"><button wx:if="{{videoStage === 'offline'}}" class="secondary-button video-reconnect-button" bindtap="reconnectVideo">重新连接</button><button wx:if="{{videoStage === 'reconnecting'}}" class="secondary-button video-retry-button" bindtap="retryRecognition">重新识别</button><button class="secondary-button video-catalog-button" bindtap="openCatalog">从商品目录添加</button></view>
-        </view>
-      </block>
-      <image
-        wx:if="{{videoMode !== 'wifi' && videoUrl}}"
-        class="video-frame"
-        src="{{videoUrl}}"
-        mode="aspectFit"
-      ></image>
-      <view wx:if="{{videoMode !== 'wifi' && !videoUrl}}" class="video-placeholder">
-        <view class="video-placeholder-icon"><view class="status-dot {{connected ? 'is-online' : 'is-offline'}}"></view></view>
-        <text class="video-placeholder-title">{{videoPlaceholderTitle}}</text>
-        <text class="video-placeholder-note">{{videoPlaceholderNote}}</text>
-        <view class="video-placeholder-actions"><button wx:if="{{videoStage === 'offline'}}" class="secondary-button video-reconnect-button" bindtap="reconnectVideo">重新连接</button><button wx:if="{{videoStage === 'reconnecting'}}" class="secondary-button video-retry-button" bindtap="retryRecognition">重新识别</button><button class="secondary-button video-catalog-button" bindtap="openCatalog">从商品目录添加</button></view>
-      </view>
-      </view>
-      <text wx:if="{{videoError}}" class="video-error error-text">{{videoError}}</text>
-    </view>
-  </view>
-
-  <view class="cart-section">
+<view class="cart-page"><view class="panel"><text class="heading">我的购物车</text><text>{{statusText}}</text><button bindtap="openTask">按采购目标核对与结算</button><button bindtap="openCatalog">继续选购商品</button></view><view class="panel">
     <view class="section-heading cart-heading">
       <view>
         <text class="section-label">当前商品</text>
@@ -127,7 +22,7 @@
           <text class="item-subtotal">{{item.subtotal_display}}</text>
           <text class="item-quantity">× {{item.quantity}}</text>
         </view>
-        <view class="item-actions">
+        <view class="item-actions"><button class="icon-button" data-id="{{item.product_id}}" bindtap="incrementItem" disabled="{{mutationBusy}}" aria-label="增加数量">＋</button>
           <button
             class="icon-button"
             size="mini"

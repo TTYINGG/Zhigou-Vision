@@ -1,7 +1,7 @@
 """Merchant-maintained, sourced supply/identity/navigation data; never infer unknown units."""
 import json
 import math
-from zhigou.domain.task_inputs import TaskError, canonical, integer, text, boolean, unit, DEVICE_LABELS
+from zhigou.domain.task_inputs import TaskError, canonical, integer, text, boolean, unit
 from zhigou.domain.task_navigation import NavigationModel
 from zhigou.domain.store_map import get_saved_layout, locate_product
 
@@ -58,24 +58,6 @@ class TaskConfigurationService:
             row = c.execute("SELECT payload FROM product_purchase_profiles WHERE product_id=?", (pid,)).fetchone()
             return self.configuration_result(c, data, {"profile": json.loads(row[0]) if row else None})
 
-    def bindings(self, pid, data=None):
-        with self.db._connect() as c:
-            self.begin_configuration(c, data)
-            self.product(c, pid)
-            if data is not None:
-                bindings = data.get("bindings")
-                if not isinstance(bindings, list) or len(bindings) > len(DEVICE_LABELS):
-                    raise TaskError("bindings 必须为类别关系数组")
-                normalized = []
-                for b in bindings:
-                    if not isinstance(b, dict) or b.get("class_label") not in DEVICE_LABELS:
-                        raise TaskError("类别不在既有固件购物类别中")
-                    normalized.append((b["class_label"], pid, boolean(b.get("active", True), "active")))
-                if len({b[0] for b in normalized}) != len(normalized):
-                    raise TaskError("类别重复")
-                c.execute("DELETE FROM product_recognition_bindings WHERE product_id=?", (pid,))
-                c.executemany("INSERT INTO product_recognition_bindings VALUES(?,?,?)", normalized)
-            return self.configuration_result(c, data, {"bindings": [{"class_label": r["class_label"], "active": bool(r["active"])} for r in c.execute("SELECT * FROM product_recognition_bindings WHERE product_id=? ORDER BY class_label", (pid,))]})
 
     def rules(self, kind, data=None):
         table = "requirement_supply_rules" if kind == "supply" else "product_substitution_rules"

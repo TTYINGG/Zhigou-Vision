@@ -3,7 +3,6 @@ import pytest
 from zhigou.domain.voice import (
     format_cart_summary,
     format_checkout_summary,
-    format_device_summary,
     format_total_summary,
     normalize_voice_text,
     resolve_voice_intent,
@@ -28,7 +27,7 @@ def test_normalize_voice_text_keeps_modal_particles(particle):
         ("总价多少", "cart_total"),
         ("清空购物车", "clear_cart"),
         ("帮我结算", "checkout"),
-        ("当前设备状态", "device_status"),
+        ("当前设备状态", None),
     ],
 )
 def test_resolve_voice_intent_recognizes_supported_commands(text, intent):
@@ -43,7 +42,7 @@ def test_resolve_voice_intent_recognizes_supported_commands(text, intent):
         ("这些东西总共要付多少钱", "cart_total"),
         ("把购物车里面的东西清掉", "clear_cart"),
         ("可以帮我买单吗", "checkout"),
-        ("开发板现在连上了吗", "device_status"),
+        ("开发板现在连上了吗", None),
         ("清空商品", "clear_cart"),
         ("把东西删掉", "clear_cart"),
         ("请帮我付款", "checkout"),
@@ -158,15 +157,8 @@ def test_format_total_summary_handles_empty_cart():
     assert format_total_summary({"total_display": "¥0.00", "item_count": 0}) == "当前购物车为空，总价¥0.00。"
 
 
-def test_format_device_summary_mentions_port_and_online_state():
-    state = {"device": {"connected": True, "port": "COM3"}}
-    assert format_device_summary(state) == "设备在线，端口COM3。"
 
 
-def test_format_device_summary_reports_a_stale_device_as_offline():
-    state = {"device": {"connected": True, "responsive": False, "port": "COM3"}}
-
-    assert format_device_summary(state) == "设备当前无响应，端口COM3。"
 
 
 def test_format_checkout_summary_mentions_order_number_and_total():

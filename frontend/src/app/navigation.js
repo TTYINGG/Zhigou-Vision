@@ -38,7 +38,6 @@ export const pages = [
   ["manage/scenarios", "采购场景模板", "门店配置", "BookOpen", staff, "KnowledgeScenarios"],
   ["manage/knowledge", "知识库管理", "门店配置", "BookOpen", staff, "Manage"],
   ["manage/rag", "导购检索演示", "门店配置", "Search", staff, "Guide"],
-  ["manage/device", "设备监控", "门店配置", "Camera", staff, "Device"],
   ["manage/task-data", "任务业务资料", "门店配置", "List", staff, "TaskManage"],
   ["system/home", "管理首页", "系统管理", "Shield", ["admin"], "Home"],
   ["system/users", "账号与角色", "系统管理", "UserCog", ["admin"], "Manage"],

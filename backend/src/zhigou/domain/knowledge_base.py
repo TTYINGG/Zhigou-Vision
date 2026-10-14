@@ -26,7 +26,7 @@ EXTRA_SEEDS = [
     ("预算与采购清单规则", "预算有限时先购买必需品，再考虑可选用品。导购清单默认每种商品一个销售单位，显示当前数据库价格的合计，不代表按人数计算的最终采购量。结算以购物车实际数量和金额为准。", "演示门店说明 / 预算"),
     ("食品标签与储存核对", "购买食品时核对包装上的配料、保质期、储存条件和过敏原信息。知识库没有逐个商品的完整标签，不能据此判断无糖、无乳糖或过敏安全性。需要相关条件时请现场核对标签。", "演示门店说明 / 标签"),
     ("地图与库存异常处理", "商品地图可按名称搜索，点击商品查看楼层、区域、货架和层数。未关联位置的商品需由商家配置，不能把推测坐标当作实际位置。缺货或下架商品不应进入采购推荐，库存会随成交更新。", "演示门店说明 / 位置与库存"),
-    ("模拟购物与订单流程", "无硬件演示可在购物工作台使用商品模拟器，确认购物车后下单，再点击模拟支付成功，查看订单记录。演示支付不会产生真实扣款；模拟器不代表真实摄像头识别结果。", "演示操作手册 / 结算"),
+    ("购物与订单流程", "从商品目录选择实际 SKU，核对销售单位与数量后加入购物车。采购任务在结算前重新核对需求覆盖与预算，再创建订单并演示支付。演示支付不会产生真实扣款；支付后仍缺必需需求时任务为部分完成。", "演示操作手册 / 结算"),
     ("清洁采购与缺货说明", "打扫宿舍、居家清洁时可先检查纸巾是否充足。洗洁精、拖把、垃圾袋等用品只有在本店目录中实际在售时才可推荐；目录未收录时请询问商家，不应生成不存在的商品。", "演示采购手册 / 清洁"),
     ("积分与订单核验", "演示购物完成支付后，可在订单记录核验支付状态，并在会员页面查看积分流水。积分兑换以当前礼品所需积分和库存为准，余额不足或缺货时不能兑换。", "演示操作手册 / 会员"),
 ]
@@ -87,6 +87,13 @@ def initialize_knowledge(database):
                         break
                     conn.execute("INSERT INTO knowledge_documents(title,content,source) VALUES(?,?,?)", (title, content, source))
             conn.execute("INSERT INTO knowledge_seed_versions VALUES(3)")
+        if not conn.execute("SELECT 1 FROM knowledge_seed_versions WHERE version=4").fetchone():
+            # Only replace the untouched retired operation guide; merchant edits and deleted docs stay intact.
+            original="无硬件演示可在购物工作台使用商品模拟器，确认购物车后下单，再点击模拟支付成功，查看订单记录。演示支付不会产生真实扣款；模拟器不代表真实摄像头识别结果。"
+            replacement=next(d for d in EXTRA_SEEDS if d[0]=='购物与订单流程')
+            conn.execute('UPDATE knowledge_documents SET title=?,content=? WHERE title=? AND content=? AND source=?',
+                         (replacement[0],replacement[1],'模拟购物与订单流程',original,replacement[2]))
+            conn.execute('INSERT INTO knowledge_seed_versions VALUES(4)')
 
 class KnowledgeError(ValueError):
     def __init__(self,message,code,status=409):

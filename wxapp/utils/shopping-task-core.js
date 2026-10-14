@@ -85,14 +85,14 @@
       cart:(taskId,body)=>call(t(taskId)+'/cart-items','POST',body,'task'),
       beginRound:(taskId,body)=>call(t(taskId)+'/check-rounds','POST',body,'round'),
       events:(roundId,cursor=0,updateCursor)=>call('/shopping/check-rounds/'+id(roundId)+'/events'+page(cursor,50)+(Number.isSafeInteger(updateCursor)?'&update_cursor='+updateCursor:''),'GET',undefined,'events'),
-      decision:(eventId,body)=>call('/shopping/check-events/'+id(eventId)+'/decision','POST',body,'event'),
+      decision:async()=>{throw error('历史来源只读，请使用商品核对修改数量','FEATURE_RETIRED',410);},
       closeRound:(roundId,body)=>call('/shopping/check-rounds/'+id(roundId)+'/close','POST',body,'round'),
       reconcile:(taskId,body)=>call(t(taskId)+'/reconcile','POST',body,'reconciliation'),
       checkout:(taskId,body)=>call(t(taskId)+'/checkout','POST',body,'order'),
       result:taskId=>call(t(taskId)+'/result','GET',undefined,'task'),
       route:(taskId,body)=>call(t(taskId)+'/route','POST',body,'route'),
       profile:(productId,body)=>call('/admin/products/'+id(productId)+'/purchase-profile',body===undefined?'GET':'PUT',body,'profile'),
-      bindings:(productId,body)=>call('/admin/products/'+id(productId)+'/recognition-bindings',body===undefined?'GET':'PUT',body,'bindings'),
+      bindings:async()=>{throw error('类别映射已退役，请维护商品规格和需求供给','FEATURE_RETIRED',410);},
       rules:(type,body)=>{if(!['supply','substitution'].includes(type))throw error('规则类型无效','INVALID_REQUEST');return call('/admin/shopping/'+type+'-rules',body===undefined?'GET':'PUT',body,'rules');},
       navigation:body=>call('/admin/store-navigation',body===undefined?'GET':'PUT',body,'navigation'),
     };
@@ -224,7 +224,7 @@
         emit();return data;
       }catch(e){
         if(!current(ticket))return;
-        if(saved&&[400,401,403,404,405,409,422].includes(e.status||e.statusCode))forget(saved);
+        if(saved&&[400,401,403,404,405,409,410,422].includes(e.status||e.statusCode))forget(saved);
         if(['STALE_TASK','STALE_CART','STALE_LAYOUT','STALE_PLAN','RECONCILE_REQUIRED','ROUND_CLOSED','EVENT_DECIDED'].includes(e.code))await refresh(state.task?.id);
         if(!current(ticket))return;
         fail(e);

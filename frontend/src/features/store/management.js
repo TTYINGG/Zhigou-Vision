@@ -23,13 +23,6 @@ export const management = {
     fields: [
       field("name", "商品名称"),
       field("sku", "SKU 编码"),
-      field("recognition_label", "识别标签"),
-      field("recognition_mode", "识别方式", "select", {
-        options: [
-          ["vision", "视觉识别"],
-          ["qr", "二维码"],
-        ],
-      }),
       field("price_cents", "价格（分）", "number", { min: 1 }),
       field("stock_quantity", "初始库存", "number", {
         min: 0,

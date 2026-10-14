@@ -1,6 +1,6 @@
 """Native FastAPI endpoints; business behavior preserved from the original API.
 
-The database, inference protocols and hardware runtime are shared domain services.
+Cart, task and order rules are shared by Web and WeChat software clients.
 All web pages are owned by frontend/. No Flask or template renderer is used here.
 """
 

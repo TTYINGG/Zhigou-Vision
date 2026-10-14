@@ -33,9 +33,9 @@ test('native account switch clears sensitive task and stale membership response'
   api.setAuthToken('A');let resolveSummary;api.request=path=>path==='/api/member/summary'?new Promise(r=>resolveSummary=r):Promise.resolve(version({task:fixture(),tasks:[]}));
   const p=page(),loading=p.onShow();p.onHide();api.clearAuthToken();api.setAuthToken('B');resolveSummary({user:{id:4}});await loading;assert.equal(p.data.task,null);assert.equal(p.identity,null);p.onUnload();
 });
-test('unique candidate still requires explicit SKU choice, and stale close modal cannot POST',async()=>{
+test('retired event input is read-only, and stale close modal cannot POST',async()=>{
   const p=page();p.visible=true;p.generation=1;p.controller={state:{events:[{id:30,candidates:[{product_id:12}]}]},decision(){throw new Error('should not submit');},closeRound(){throw new Error('stale close');},stop(){}};
-  await p.decide(event({id:30}));assert.match(p.data.localError,/主动选择/);const closed=p.closeRound();p.onHide();modal.success({confirm:true});await closed;p.onUnload();
+  await p.decide(event({id:30}));assert.match(p.data.localError,/历史来源只读/);const closed=p.closeRound();p.onHide();modal.success({confirm:true});await closed;p.onUnload();
 });
 
 test('native catalog selection copies actual unit and exposes frozen evidence details',()=>{

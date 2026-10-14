@@ -1862,6 +1862,20 @@ class Database:
 
             return {"cart": self._get_cart(connection, user_id), "unknown_labels": unknown_labels}
 
+    def add_catalog_item(self, product_id, quantity=1, user_id=DEFAULT_USER_ID):
+        """Add the selected SKU by identity, independent of legacy recognition fields."""
+        self._validate_positive_quantity(quantity)
+        with self._connect() as connection:
+            connection.execute('BEGIN IMMEDIATE')
+            product=connection.execute('SELECT id,stock_quantity FROM products WHERE id=? AND active=1',(product_id,)).fetchone()
+            if product is None:raise ValueError('商品不存在或已下架')
+            row=connection.execute('SELECT vision_quantity+qr_quantity FROM cart_items WHERE user_id=? AND product_id=?',(user_id,product_id)).fetchone()
+            if (row[0] if row else 0)+quantity>product['stock_quantity']:raise ValueError('商品库存不足')
+            connection.execute('''INSERT INTO cart_items(user_id,product_id,vision_quantity,qr_quantity,updated_at)
+                VALUES(?,?,?,0,CURRENT_TIMESTAMP) ON CONFLICT(user_id,product_id) DO UPDATE SET
+                vision_quantity=cart_items.vision_quantity+excluded.vision_quantity,updated_at=CURRENT_TIMESTAMP''',(user_id,product_id,quantity))
+            return {'cart':self._get_cart(connection,user_id),'product':self._get_product(connection,product_id)}
+
     def add_vision_item(self, label, quantity=1, user_id=DEFAULT_USER_ID, connection=None):
         self._validate_positive_quantity(quantity)
         if not isinstance(label, str) or not label:
